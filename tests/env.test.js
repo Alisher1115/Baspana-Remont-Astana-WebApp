@@ -1,4 +1,4 @@
-// Настройки из окружения: парсер .env, включение входа через Google, проверка PUBLIC_URL.
+// Настройки из окружения: парсер .env, включение входа через Google, проверка PUBLIC_URL, настройки /privacy.
 // Контракт: docs/SPEC.md (v2) §2.1 «Переменные окружения».
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
@@ -8,7 +8,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { SERVER_DIR } from './helpers.js';
 
-const { loadDotEnv, providersFromEnv, checkPublicUrl, resolvePublicUrl } = await import(
+const { loadDotEnv, providersFromEnv, privacyFromEnv, checkPublicUrl, resolvePublicUrl } = await import(
   pathToFileURL(path.join(SERVER_DIR, 'env.js')).href
 );
 
@@ -31,6 +31,17 @@ describe('providersFromEnv: вход только через Google', () => {
     assert.deepEqual(providersFromEnv({ GOOGLE_CLIENT_ID: 'a', GOOGLE_CLIENT_SECRET: '   ' }), {});
     assert.deepEqual(providersFromEnv({ APPLE_CLIENT_ID: 'x', APPLE_PRIVATE_KEY_PATH: '/nope.p8' }), {});
     assert.deepEqual(providersFromEnv({}), {});
+  });
+});
+
+describe('privacyFromEnv: оператор и почта для /privacy', () => {
+  it('значения без пробелов по краям; пустые или не заданные → undefined (тогда значения по умолчанию)', () => {
+    assert.deepEqual(privacyFromEnv({ PRIVACY_OPERATOR: ' ИП Азина ', PRIVACY_CONTACT_EMAIL: ' info@baspana.kz ' }), {
+      operator: 'ИП Азина',
+      contactEmail: 'info@baspana.kz',
+    });
+    assert.deepEqual(privacyFromEnv({ PRIVACY_OPERATOR: '   ', PRIVACY_CONTACT_EMAIL: '' }), { operator: undefined, contactEmail: undefined });
+    assert.deepEqual(privacyFromEnv({}), { operator: undefined, contactEmail: undefined });
   });
 });
 

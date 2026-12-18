@@ -48,8 +48,16 @@ export function navigate(to, { replace = false } = {}) {
   render({ initial: false });
 }
 
+// Пути, которые отдаёт сервер, а не интерфейс: переход на них — обычной навигацией.
+// /privacy — HTML-страница политики конфиденциальности с сервера (SPEC §5.7).
 function isServerPath(pathname) {
-  return pathname.startsWith('/auth/') || pathname.startsWith('/api/') || pathname.startsWith('/notify/');
+  return (
+    pathname.startsWith('/auth/') ||
+    pathname.startsWith('/api/') ||
+    pathname.startsWith('/notify/') ||
+    pathname === '/privacy' ||
+    pathname === '/privacy/'
+  );
 }
 
 function teardown() {

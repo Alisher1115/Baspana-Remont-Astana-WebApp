@@ -1,5 +1,6 @@
-// /settings (SPEC §13 «Настройки»): язык; для клиента — письма о новых записях; «Аккаунт» с «Выйти».
-// В демо (только владелец, без входа и писем) — один язык: «Аккаунта» и «Выйти» нет.
+// /settings (SPEC §13 «Настройки»): язык; для клиента — письма о новых записях; «Аккаунт» с «Выйти»;
+// внизу — ссылка на политику конфиденциальности.
+// В демо (только владелец, без входа и писем) — один язык: «Аккаунта», «Выйти» и ссылки на политику нет.
 import { h, mount, uid, preserveFocus } from '../dom.js';
 import { patch, post, errorText } from '../api.js';
 import { DEMO } from '../config.js';
@@ -8,6 +9,7 @@ import { getUser, setUser } from '../session.js';
 import { navigate } from '../router.js';
 import { langSwitch } from '../ui/lang-switch.js';
 import { checkbox } from '../ui/form.js';
+import { privacyLink } from '../ui/privacy-link.js';
 import { toast } from '../ui/toast.js';
 import { setTitle, redrawOnLangChange } from './common.js';
 
@@ -128,6 +130,7 @@ export function settingsView(ctx) {
         langSection,
         notifySection,
         accountSection,
+        privacyLink('settings__privacy'),
       ),
     );
   }

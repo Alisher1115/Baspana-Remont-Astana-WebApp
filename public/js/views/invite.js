@@ -4,6 +4,7 @@ import { get, isAbort } from '../api.js';
 import { t } from '../i18n/index.js';
 import { PROVIDERS } from '../config.js';
 import { authLayout, providerButtons } from '../ui/auth-layout.js';
+import { privacyConsent } from '../ui/privacy-link.js';
 import { loading, loadError } from '../ui/states.js';
 import { setTitle, redrawOnLangChange } from './common.js';
 
@@ -56,6 +57,7 @@ export function inviteView(ctx) {
         state.providers.length > 0
           ? providerButtons(state.providers, { next: '/', invite: token })
           : h('p', { class: 'notice', text: t('login.notConfigured') }),
+        state.providers.length > 0 ? privacyConsent() : null,
       ];
     }
     mount(ctx.root, authLayout(...content));

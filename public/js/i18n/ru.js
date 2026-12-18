@@ -54,6 +54,9 @@ export default {
   'login.lead': 'Войдите через аккаунт Google, который вы сообщили Baspana Remont Astana.',
   'login.google': 'Войти через Google',
   'login.noAccess': 'Нет доступа? Попросите прислать ссылку-приглашение.',
+  // {link} — ссылка на /privacy с текстом login.privacyLink
+  'login.privacy': 'Входя, вы соглашаетесь с обработкой персональных данных по {link}.',
+  'login.privacyLink': 'политике конфиденциальности',
   'login.notConfigured':
     'Вход пока не настроен. Владельцу: добавьте ключи Google на сервере — инструкция в README.',
   'login.error.no_access':
@@ -265,6 +268,7 @@ export default {
   'settings.notifyNoEmail': 'Почта не указана — попросите Baspana Remont Astana её добавить.',
   'settings.account': 'Аккаунт',
   'settings.saved': 'Настройки сохранены',
+  'settings.privacy': 'Политика конфиденциальности',
 
   // Демо-версия (страница-артефакт без сервера): полоса над шапкой.
   'demo.title': 'Демо-версия.',

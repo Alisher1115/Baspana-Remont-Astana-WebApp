@@ -7,6 +7,7 @@ import {
   envFlag,
   loadDotEnv,
   pdfFontsFromEnv,
+  privacyFromEnv,
   providersFromEnv,
   resolveDbPath,
   resolveMinutes,
@@ -63,6 +64,7 @@ if (googleNeedsHttps) {
 const smtp = smtpFromEnv(env, publicUrl);
 const uploadDir = resolveUploadDir(env, dbPath);
 const outboxDir = resolveOutboxDir(env, dbPath);
+const privacy = privacyFromEnv(env);
 
 /**
  * Понятная причина сбоя запуска из-за настроек (без трассировки стека) или null —
@@ -98,6 +100,8 @@ try {
     pdfFonts: pdfFontsFromEnv(env),
     adminEmail: env.ADMIN_EMAIL && env.ADMIN_EMAIL.trim() ? env.ADMIN_EMAIL.trim() : undefined,
     adminName: env.ADMIN_NAME && env.ADMIN_NAME.trim() ? env.ADMIN_NAME.trim() : undefined,
+    privacyOperator: privacy.operator,
+    privacyContactEmail: privacy.contactEmail,
   });
 } catch (err) {
   const reason = configError(err);
@@ -124,6 +128,7 @@ app.server.listen(port, host, () => {
   else if (providers.google) console.log('Вход через: Google');
   else console.log('Вход через Google не настроен (нет GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET) — см. README.');
   if (devLogin) console.log(`Вход для разработки: http://localhost:${port}/login`);
+  console.log(`Политика конфиденциальности: ${publicUrl}/privacy`);
 });
 
 let stopping = false;

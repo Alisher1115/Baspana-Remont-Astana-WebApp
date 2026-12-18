@@ -162,6 +162,15 @@ export function smtpFromEnv(env = process.env, publicUrl = resolvePublicUrl(env)
   };
 }
 
+/**
+ * Оператор и почта для страницы /privacy (§2.1, §5.7). Пустые значения → undefined:
+ * тогда оператор — «Baspana Remont Astana», а строки с почтой на странице нет.
+ */
+export function privacyFromEnv(env = process.env) {
+  const value = (key) => (env[key] && env[key].trim() ? env[key].trim() : undefined);
+  return { operator: value('PRIVACY_OPERATOR'), contactEmail: value('PRIVACY_CONTACT_EMAIL') };
+}
+
 /** Шрифты PDF из env или null (тогда автопоиск §9). */
 export function pdfFontsFromEnv(env = process.env) {
   const regular = env.PDF_FONT_REGULAR && env.PDF_FONT_REGULAR.trim();

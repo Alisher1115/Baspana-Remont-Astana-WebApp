@@ -1,4 +1,5 @@
-// /login (SPEC §13 «Вход»): кнопки включённых провайдеров, ошибки ?error=, dev-вход.
+// /login (SPEC §13 «Вход»): кнопки включённых провайдеров, строка о политике конфиденциальности,
+// ошибки ?error=, dev-вход.
 import { h, mount } from '../dom.js';
 import { get, post, isAbort, errorText } from '../api.js';
 import { t } from '../i18n/index.js';
@@ -7,6 +8,7 @@ import { PROVIDERS } from '../config.js';
 import { setUser, applyUserLanguage } from '../session.js';
 import { navigate } from '../router.js';
 import { authLayout, providerButtons } from '../ui/auth-layout.js';
+import { privacyConsent } from '../ui/privacy-link.js';
 import { loading, loadError } from '../ui/states.js';
 import { setTitle, redrawOnLangChange } from './common.js';
 
@@ -107,6 +109,7 @@ export function loginView(ctx) {
     else {
       if (state.providers.length > 0) {
         content.push(providerButtons(state.providers, { next }));
+        content.push(privacyConsent());
         content.push(h('p', { class: 'auth__hint', text: t('login.noAccess') }));
       } else if (!state.devLogin) {
         content.push(h('p', { class: 'notice', text: t('login.notConfigured') }));

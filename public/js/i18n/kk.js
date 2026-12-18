@@ -54,6 +54,9 @@ export default {
   'login.lead': 'Baspana Remont Astana компаниясына хабарлаған Google аккаунтыңыз арқылы кіріңіз.',
   'login.google': 'Google арқылы кіру',
   'login.noAccess': 'Кіру мүмкіндігі жоқ па? Шақыру сілтемесін жіберуді сұраңыз.',
+  // {link} — /privacy сілтемесі, мәтіні login.privacyLink
+  'login.privacy': 'Кіре отырып, сіз дербес деректеріңіздің {link} сәйкес өңделуіне келісесіз.',
+  'login.privacyLink': 'құпиялылық саясатына',
   'login.notConfigured':
     'Кіру әлі бапталмаған. Иесіне: серверге Google кілттерін қосыңыз — нұсқаулық README файлында.',
   'login.error.no_access':
@@ -266,6 +269,7 @@ export default {
   'settings.notifyNoEmail': 'Пошта көрсетілмеген — Baspana Remont Astana компаниясынан оны қосуды сұраңыз.',
   'settings.account': 'Аккаунт',
   'settings.saved': 'Баптаулар сақталды',
+  'settings.privacy': 'Құпиялылық саясаты',
 
   // Демо-нұсқа (серверсіз артефакт-бет): тақырып үстіндегі жолақ.
   'demo.title': 'Демо-нұсқа.',

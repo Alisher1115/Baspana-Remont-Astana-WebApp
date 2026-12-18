@@ -463,7 +463,16 @@ html.is-auth .app {
   background: var(--cream-soft);
 }
 
-.lang-switch__btn[aria-pressed='true'] {
+/* Переключатель из ссылок — на странице политики (/privacy), она без JS */
+a.lang-switch__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+}
+
+.lang-switch__btn[aria-pressed='true'],
+.lang-switch__btn[aria-current='page'] {
   background: var(--cream);
   box-shadow: inset 0 0 0 1px var(--burgundy);
   color: var(--burgundy);
@@ -2339,6 +2348,105 @@ tbody > .ledger__row:last-child {
 .settings__email {
   color: var(--ink-2);
   overflow-wrap: anywhere;
+}
+
+.settings__privacy {
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+/* ---------- политика конфиденциальности ---------- */
+/* Строка-ссылка под кнопкой входа и в приглашении; отдельной строкой — в настройках */
+.privacy-note {
+  color: var(--ink-2);
+  font-size: var(--fs-note);
+}
+
+.privacy-note__link {
+  color: var(--burgundy);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.privacy-note__link:hover {
+  color: var(--burgundy-deep);
+}
+
+/* Отдельная ссылка (не внутри текста) — цель касания не меньше 44px */
+.privacy-note--standalone .privacy-note__link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+}
+
+/* Страница /privacy (§5.7): HTML с сервера, шапка с логотипом и золотой полосой как в кабинете */
+.policy {
+  max-width: 44rem;
+}
+
+.policy__date {
+  margin-top: 8px;
+  color: var(--ink-2);
+  font-size: var(--fs-note);
+}
+
+.policy__intro {
+  margin-top: 20px;
+  font-size: var(--fs-lead);
+}
+
+.policy__section {
+  margin-top: 32px;
+}
+
+.policy__title {
+  margin-bottom: 10px;
+  font: 800 var(--fs-h3) / 1.3 var(--font-text);
+  overflow-wrap: anywhere;
+  hyphens: auto;
+}
+
+.policy__text + .policy__text,
+.policy__text + .policy__list,
+.policy__list + .policy__text {
+  margin-top: 10px;
+}
+
+.policy__list {
+  display: grid;
+  gap: 6px;
+  padding-left: 1.25em;
+  list-style: disc;
+}
+
+.policy__item::marker {
+  color: var(--burgundy);
+}
+
+.policy__link {
+  color: var(--burgundy);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  overflow-wrap: anywhere;
+}
+
+.policy__link:hover {
+  color: var(--burgundy-deep);
+}
+
+.policy__foot {
+  margin-top: 40px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+
+/* Отдельная ссылка внизу страницы — цель касания не меньше 44px */
+.policy__link--standalone {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
 }
 
 /* ================= адаптивность ================= */

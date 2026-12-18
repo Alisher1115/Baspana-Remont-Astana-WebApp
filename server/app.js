@@ -4,7 +4,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { isMemoryPath, nowIso, openDb, systemClock } from './db.js';
+import { isMemoryPath, openDb, systemClock } from './db.js';
 import {
   HttpError,
   clientIp,
@@ -34,11 +34,37 @@ import { createReportGuard, registerReportRoutes } from './routes/report.js';
 import { registerClientRoutes } from './routes/clients.js';
 import { WORKER_INTERVAL_MS, createNotifier } from './notify/worker.js';
 import { createUnsubscribeHandler } from './notify/unsubscribe.js';
+import { PRIVACY_PATH, createPrivacyHandler } from './privacy.js';
 
 const SERVER_DIR = path.dirname(fileURLToPath(import.meta.url));
 const PROJECT_ROOT = path.resolve(SERVER_DIR, '..');
 export const LOGO_PDF_PATH = path.join(SERVER_DIR, 'assets', 'logo-pdf.jpg');
 const CLEANUP_INTERVAL_MS = 10 * 60 * 1000;
+/** Сколько хранятся отработанные события уведомлений и файлы писем в OUTBOX_DIR (§5.7, §8.2). */
+const MAIL_RETENTION_MS = 14 * 24 * 60 * 60 * 1000;
+/** Имена файлов, которые пишет mail/mailer.js: «YYYYMMDD-HHMMSS-<12 hex>.eml» и недописанные «….eml.tmp». */
+const OUTBOX_FILE_RE = /^\d{8}-\d{6}-[0-9a-f]{12}\.eml(?:\.tmp)?$/;
+
+/** Удаляет из папки писем только свои файлы с mtime не позже cutoffMs. Папки ещё нет — ничего не делает. */
+function pruneOutbox(dir, cutoffMs) {
+  let names;
+  try {
+    names = fs.readdirSync(dir);
+  } catch (err) {
+    if (err && err.code === 'ENOENT') return;
+    throw err;
+  }
+  for (const name of names) {
+    if (!OUTBOX_FILE_RE.test(name)) continue;
+    const file = path.join(dir, name);
+    try {
+      const st = fs.lstatSync(file);
+      if (st.isFile() && st.mtimeMs <= cutoffMs) fs.unlinkSync(file);
+    } catch (err) {
+      if (!err || err.code !== 'ENOENT') throw err;
+    }
+  }
+}
 
 export function normalizePublicUrl(value, fallback = 'http://localhost:3000') {
   const s = typeof value === 'string' && value.trim() ? value.trim() : fallback;
@@ -66,7 +92,8 @@ function minutesOption(value, fallback) {
 
 /**
  * options (§11): { dbPath, publicUrl?, trustProxy?, devLogin?, providers?, uploadDir?, outboxDir?,
- *   smtp?, mailer?, notifyDelayMinutes?, notifyMaxDelayMinutes?, pdfFonts?, now?, adminEmail?, adminName? }
+ *   smtp?, mailer?, notifyDelayMinutes?, notifyMaxDelayMinutes?, pdfFonts?, now?, adminEmail?, adminName?,
+ *   privacyOperator?, privacyContactEmail? }
  * Дополнительно: publicDir? (по умолчанию ./public), logger? (по умолчанию console).
  */
 export function createApp(options = {}) {
@@ -156,6 +183,12 @@ export function createApp(options = {}) {
     isClosed: () => closed,
   });
   const handleNotify = createUnsubscribeHandler({ db, clock, publicUrl, loadPage: loadUnsubscribePage });
+  // Политика конфиденциальности (§5.7): публичная HTML-страница сервера, не SPA.
+  const handlePrivacy = createPrivacyHandler({
+    publicUrl,
+    operator: options.privacyOperator,
+    contactEmail: options.privacyContactEmail,
+  });
 
   // Маршруты API. id в путях — только цифры, иначе маршрут не совпадёт (→ 404).
   const routes = [];
@@ -249,6 +282,7 @@ export function createApp(options = {}) {
     const isApi = pathname === '/api' || pathname.startsWith('/api/');
     const isAuth = pathname === '/auth' || pathname.startsWith('/auth/');
     const isNotify = pathname === '/notify' || pathname.startsWith('/notify/');
+    const isPrivacy = pathname === PRIVACY_PATH || pathname === `${PRIVACY_PATH}/`;
     if (isApi || isAuth || isNotify) res.setHeader('Cache-Control', 'no-store');
     try {
       if (isApi) await handleApi(req, res, pathname, query);
@@ -256,7 +290,8 @@ export function createApp(options = {}) {
       else if (isNotify) {
         if (limited(req, res, notifyLimiter)) throw new HttpError(429, 'too_many');
         await handleNotify(req, res, pathname, query);
-      } else await serveStatic(req, res, pathname);
+      } else if (isPrivacy) handlePrivacy(req, res, query);
+      else await serveStatic(req, res, pathname);
     } catch (err) {
       if (err && err.aborted) return; // клиент оборвал запрос
       if (err instanceof HttpError) {
@@ -283,20 +318,34 @@ export function createApp(options = {}) {
     });
   });
 
-  // Периодическая чистка просроченных сессий, незавершённых входов, приглашений и счётчиков частоты.
+  // Периодическая чистка просроченных сессий, незавершённых входов, приглашений и счётчиков частоты,
+  // а также (§5.7, §8.2) отработанных событий уведомлений и файлов писем в OUTBOX_DIR старше 14 дней:
+  // в них — содержимое записей, в том числе удалённых.
   function cleanup() {
     if (closed) return;
+    let mailCutoffMs = null;
     try {
-      const now = nowIso(clock);
+      const nowDate = clock();
+      mailCutoffMs = nowDate.getTime() - MAIL_RETENTION_MS;
+      const now = nowDate.toISOString();
       db.prepare('DELETE FROM sessions WHERE expires_at <= ?').run(now);
       db.prepare('DELETE FROM oauth_flows WHERE expires_at <= ?').run(now);
       db.prepare('DELETE FROM invites WHERE expires_at <= ?').run(now);
+      db.prepare("DELETE FROM notification_events WHERE status <> 'pending' AND created_at <= ?").run(
+        new Date(mailCutoffMs).toISOString(),
+      );
       authLimiter.prune();
       inviteLimiter.prune();
       notifyLimiter.prune();
       reportGuard.prune();
     } catch (err) {
       logger.error('Ошибка чистки устаревших данных:', err && err.message);
+    }
+    if (mailCutoffMs == null || Number.isNaN(mailCutoffMs)) return;
+    try {
+      pruneOutbox(outboxDir, mailCutoffMs);
+    } catch (err) {
+      logger.error('Ошибка чистки старых писем в папке outbox:', err && err.message);
     }
   }
   cleanup();
