@@ -1,8 +1,9 @@
 // /objects/:id (SPEC §13 «Объект»): шапка объекта, PDF, уравнение остатка,
 // две таблицы «Доходы» и «Расходы», для admin — «Доход»/«Расход» и правка записей,
-// для клиента — отметки «Новое» / «Изменено» (SPEC §8.1).
+// для клиента — отметки «Новое» / «Изменено» (SPEC §8.1). В демо PDF нет (скачивание в артефакте запрещено).
 import { h, icon, mount, uid } from '../dom.js';
 import { get, isAbort } from '../api.js';
+import { DEMO } from '../config.js';
 import { t } from '../i18n/index.js';
 import { formatDate, formatMoney, timeOf } from '../format.js';
 import { getUser } from '../session.js';
@@ -259,13 +260,16 @@ export function objectView(ctx) {
   function objectHead() {
     const object = state.object;
     const hasPhotos = state.entries.some((e) => e.attachments && e.attachments.length > 0);
-    const actions = [
-      pdfMenu({
-        objectId: object.id,
-        hasPhotos,
-        onCleanup: (fn) => drawCleanups.push(fn),
-      }),
-    ];
+    const actions = [];
+    if (!DEMO) {
+      actions.push(
+        pdfMenu({
+          objectId: object.id,
+          hasPhotos,
+          onCleanup: (fn) => drawCleanups.push(fn),
+        }),
+      );
+    }
     if (admin) {
       const edit = h(
         'button',

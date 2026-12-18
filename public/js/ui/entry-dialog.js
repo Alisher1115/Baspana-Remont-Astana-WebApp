@@ -1,11 +1,15 @@
 // Диалог записи (SPEC §13): доход/расход, сумма, описание, дата, фото чеков к расходу.
 // Сохранение: запись (POST/PATCH) → по очереди новые фото → удаление убранных.
 // Ошибка одного фото не теряет запись: окно остаётся открытым, «Сохранить» повторяет загрузку.
+// Без права загрузки (CAN_UPLOAD_PHOTOS, в демо — не у всех) приложенные фото видны, но добавить
+// или убрать их нельзя: кнопки «Добавить фото» и «×» не показываются. Пока право не известно
+// (null: в демо ответ о нём ещё не пришёл) — нет ни кнопок, ни подсказки «только редакторы»;
+// открытое окно перерисовывает блок фото, когда право станет известно (onCanUploadChange).
 import { h, icon, uid } from '../dom.js';
 import { post, patch, del, uploadPhoto, errorText } from '../api.js';
 import { t } from '../i18n/index.js';
 import { parseAmount, todayLocal, isValidDate } from '../format.js';
-import { DESCRIPTION_MAX, PHOTO_LIMIT } from '../config.js';
+import { DESCRIPTION_MAX, PHOTO_LIMIT, CAN_UPLOAD_PHOTOS, onCanUploadChange } from '../config.js';
 import { compressPhoto } from '../photos.js';
 import { createDialog } from './dialog.js';
 import { field, textArea, amountInput, segmented, formError, showServerError, confirmInline } from './form.js';
@@ -102,6 +106,7 @@ export function openEntryDialog({ objectId, entry = null, kind: initialKind = 'e
   const photosTitleId = uid('photos');
   const thumbs = h('ul', { class: 'thumbs' });
   const photoStatus = h('p', { class: 'photos__status', 'aria-live': 'polite' });
+  const readOnlyHint = h('p', { class: 'field__hint', text: t('errors.photo_upload_unavailable'), hidden: true });
   const fileInput = h('input', { type: 'file', accept: 'image/*', multiple: true, hidden: true, tabIndex: -1 });
   const addBtn = h(
     'button',
@@ -121,6 +126,7 @@ export function openEntryDialog({ objectId, entry = null, kind: initialKind = 'e
     h('h3', { class: 'photos__title', id: photosTitleId, text: t('entry.photos') }),
     thumbs,
     photoStatus,
+    readOnlyHint,
     addBtn,
     fileInput,
   );
@@ -128,7 +134,7 @@ export function openEntryDialog({ objectId, entry = null, kind: initialKind = 'e
   const keptExisting = () => (saved ? saved.attachments.filter((a) => !removed.has(a.id)) : []);
 
   function addFiles(files) {
-    if (files.length === 0) return;
+    if (files.length === 0 || CAN_UPLOAD_PHOTOS !== true) return;
     photoStatus.textContent = '';
     const room = PHOTO_LIMIT - keptExisting().length - pending.length;
     const accepted = files.slice(0, Math.max(0, room));
@@ -167,10 +173,14 @@ export function openEntryDialog({ objectId, entry = null, kind: initialKind = 'e
   }
 
   function renderPhotos() {
+    // Живая привязка: право могло измениться после запуска. true — можно, false — нельзя, null — не известно.
+    const canUpload = CAN_UPLOAD_PHOTOS === true;
     const kept = keptExisting();
     const showPending = kind === 'expense';
     photosBlock.hidden = kind !== 'expense' && kept.length === 0;
-    addBtn.hidden = kind !== 'expense';
+    addBtn.hidden = kind !== 'expense' || !canUpload;
+    fileInput.disabled = !canUpload;
+    readOnlyHint.hidden = kind !== 'expense' || CAN_UPLOAD_PHOTOS !== false;
     const items = [];
     let index = 0;
     for (const att of kept) {
@@ -188,7 +198,7 @@ export function openEntryDialog({ objectId, entry = null, kind: initialKind = 'e
             width: 96,
             height: 96,
           }),
-          removeButton(t('entry.removePhoto', { index }), () => removed.add(att.id)),
+          canUpload ? removeButton(t('entry.removePhoto', { index }), () => removed.add(att.id)) : null,
         ),
       );
     }
@@ -401,7 +411,19 @@ export function openEntryDialog({ objectId, entry = null, kind: initialKind = 'e
     }
   }
 
+  // Право загрузки стало известно (или изменилось), пока окно открыто: перерисовать блок фото.
+  // Фокус с исчезнувшей кнопки не теряется — переходит на «Добавить фото» или переключатель вида.
+  const offUploadRight = onCanUploadChange(() => {
+    if (!dlg.isOpen) return;
+    const hadFocus = photosBlock.contains(document.activeElement);
+    renderPhotos();
+    if (hadFocus && !photosBlock.contains(document.activeElement)) {
+      (addBtn.hidden ? kindSwitch.inputs[0] : addBtn).focus();
+    }
+  });
+
   dlg.onClose(() => {
+    offUploadRight();
     for (const item of pending) if (item.url) URL.revokeObjectURL(item.url);
     pending = [];
   });

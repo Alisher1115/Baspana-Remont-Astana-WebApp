@@ -204,7 +204,17 @@ export function parseJpeg(buf) {
 }
 
 // ---------------------------------------------------------------------------
-// Язык владельца (PATCH /api/auth/me {lang}) — в localStorage, иначе в памяти.
+// Язык владельца (PATCH /api/auth/me {lang}). В режиме artifact главное — документ базы
+// (store.ownerLang / store.setOwnerLang: localStorage в песочнице артефакта бывает недоступен);
+// здесь — localStorage, иначе память. Ничего не сохранено — язык браузера (kk…), иначе ru.
+
+function browserLang() {
+  const nav =
+    typeof navigator === 'object' && navigator
+      ? (navigator.languages && navigator.languages[0]) || navigator.language || ''
+      : '';
+  return String(nav).toLowerCase().startsWith('kk') ? 'kk' : 'ru';
+}
 
 function langStorage(storage) {
   let memory = null;
@@ -269,7 +279,15 @@ export function createApi(store, { now = () => new Date(), storage = defaultStor
   const nowIso = () => now().toISOString();
 
   function currentUser() {
-    return { id: ADMIN_ID, name: ADMIN_NAME, email: null, role: 'admin', lang: lang.get() || 'ru', notify: true };
+    const saved = store.ownerLang === 'ru' || store.ownerLang === 'kk' ? store.ownerLang : null;
+    return {
+      id: ADMIN_ID,
+      name: ADMIN_NAME,
+      email: null,
+      role: 'admin',
+      lang: saved || lang.get() || browserLang(),
+      notify: true,
+    };
   }
 
   // ---------- выборки ----------
@@ -440,9 +458,14 @@ export function createApi(store, { now = () => new Date(), storage = defaultStor
   // Вход и профиль
   route('GET', /^\/api\/auth\/providers$/, () => json(200, { providers: [], devLogin: false }));
   route('GET', /^\/api\/auth\/me$/, () => json(200, { user: currentUser() }));
-  route('PATCH', /^\/api\/auth\/me$/, ({ body }) => {
+  route('PATCH', /^\/api\/auth\/me$/, async ({ body }) => {
     // notify меняет только клиент — у владельца поле игнорируется (SPEC §6).
-    if (has(body, 'lang')) lang.set(v.lang(body.lang));
+    if (has(body, 'lang')) {
+      const value = v.lang(body.lang);
+      // Сначала база (artifact): не сохранилось — ошибка, язык в профиле прежний.
+      if (typeof store.setOwnerLang === 'function') await store.setOwnerLang(value);
+      lang.set(value);
+    }
     return json(200, { user: currentUser() });
   });
   route('POST', /^\/api\/auth\/logout$/, () => noContent());

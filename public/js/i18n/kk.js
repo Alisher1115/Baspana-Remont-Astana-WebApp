@@ -212,12 +212,17 @@ export default {
   'clientForm.name': 'Аты',
   'clientForm.phone': 'Телефон',
   'clientForm.phoneHint': 'Сілтемені WhatsApp арқылы жіберу үшін керек.',
+  'clientForm.phoneHintDemo': 'Толық нұсқада осы нөмірге клиентке кіру сілтемесін WhatsApp арқылы жіберуге болады.',
   'clientForm.email': 'Google поштасы',
   'clientForm.emailHint':
     'Клиент осы поштамен кірсе, кіру рұқсаты өздігінен ашылады. Хабарламалар да осы поштаға келеді.',
+  'clientForm.emailHintDemo':
+    'Толық нұсқада клиент осы Google поштасымен кіреді және оған жаңа жазбалар туралы хаттар келеді.',
   'clientForm.lang': 'Тілі',
   'clientForm.langHint': 'Клиент хаттар мен WhatsApp хабарламасын осы тілде алады.',
+  'clientForm.langHintDemo': 'Толық нұсқада клиент хаттар мен WhatsApp хабарламасын осы тілде алады.',
   'clientForm.notify': 'Жаңа жазбалар туралы хат жіберу',
+  'clientForm.notifyDemo': 'Жаңа жазбалар туралы хат жіберу (толық нұсқада)',
   'clientForm.logins': 'Қалай кіреді',
   'clientForm.lastLogin': 'Соңғы кіру: {date}',
   'clientForm.unlink': 'Ажырату',
@@ -235,6 +240,7 @@ export default {
     'Клиент қосылды. Кіру сілтемесін жіберіңіз — клиент ол арқылы Google аккаунтымен кіреді.',
   'clientForm.delete': 'Клиентті жою',
   'clientForm.deleteQuestion': 'Клиент кіру мүмкіндігінен айырылады. Оның нысандары мен жазбалары сақталады.',
+  'clientForm.deleteQuestionDemo': 'Клиентті жою керек пе? Оның нысандары мен жазбалары сақталады.',
 
   'toast.incomeAdded': 'Кіріс қосылды',
   'toast.expenseAdded': 'Шығыс қосылды',
@@ -252,6 +258,7 @@ export default {
   'settings.lang': 'Тіл',
   'settings.langHintAdmin': 'Интерфейс пен PDF есептері осы тілде болады.',
   'settings.langHintClient': 'Интерфейс, хаттар мен PDF есептері осы тілде болады.',
+  'settings.langHintDemo': 'Интерфейс осы тілде болады.',
   'settings.notify': 'Жаңа жазбалар туралы хаттар',
   'settings.notifyLabel': 'Поштаға хат жіберу',
   'settings.notifyTo': 'Хаттар {email} поштасына келеді',
@@ -259,6 +266,11 @@ export default {
   'settings.notifyNoEmail': 'Пошта көрсетілмеген — Baspana Remont Astana компаниясынан оны қосуды сұраңыз.',
   'settings.account': 'Аккаунт',
   'settings.saved': 'Баптаулар сақталды',
+
+  // Демо-нұсқа (серверсіз артефакт-бет): тақырып үстіндегі жолақ.
+  'demo.title': 'Демо-нұсқа.',
+  'demo.text':
+    'Деректер Claude-та сақталады. PDF есептер, клиенттерге хаттар және клиенттердің кіруі сервердегі толық нұсқада болады.',
 
   // API қателері (SPEC §6) және интерфейстегі тексерулер.
   'errors.unauthorized': 'Кабинетке кіріңіз.',
@@ -297,4 +309,13 @@ export default {
   'errors.title_required': 'Атауын көрсетіңіз.',
   'errors.name_required': 'Атын көрсетіңіз.',
   'errors.photo_decode': 'Фотоны өңдеу мүмкін болмады. JPG немесе PNG таңдаңыз.',
+  // Тек демо-нұсқада: бет ішіндегі «сервер» мен Claude қоймасының жауаптары.
+  'errors.demo_unavailable': 'Демо-нұсқада бұл қолжетімсіз — сервердегі толық нұсқада болады.',
+  'errors.storage_denied': 'Сақтауға құқығыңыз жоқ. Бет иесінен сізге «Редактор» рұқсатын беруін сұраңыз.',
+  'errors.storage_full':
+    'Сақталмады: деректерге арналған орын таусылды. Қажетсіз жазбаларды немесе фотоларды жойып, қайталап көріңіз.',
+  'errors.storage_unavailable': 'Сақталмады: дерекқормен байланыс жоқ. Интернетті тексеріп, қайталап көріңіз.',
+  'errors.storage_failed': 'Сақталмады. Бетті жаңартып, қайталап көріңіз.',
+  'errors.photo_upload_unavailable': 'Фотоны тек беттің редакторлары жүктей алады.',
+  'errors.photo_upload_failed': 'Фото қоймасы файлды қабылдамады. Интернетті тексеріп, қайталап көріңіз.',
 };

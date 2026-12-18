@@ -1,6 +1,8 @@
-// /settings (SPEC §13 «Настройки»): язык; для клиента — письма о новых записях.
+// /settings (SPEC §13 «Настройки»): язык; для клиента — письма о новых записях; «Аккаунт» с «Выйти».
+// В демо (только владелец, без входа и писем) — один язык: «Аккаунта» и «Выйти» нет.
 import { h, mount, uid, preserveFocus } from '../dom.js';
 import { patch, post, errorText } from '../api.js';
+import { DEMO } from '../config.js';
 import { t } from '../i18n/index.js';
 import { getUser, setUser } from '../session.js';
 import { navigate } from '../router.js';
@@ -69,6 +71,9 @@ export function settingsView(ctx) {
     if (!user) return;
     setTitle(t('settings.title'));
     const client = user.role === 'client';
+    let langHint = t('settings.langHintAdmin');
+    if (client) langHint = t('settings.langHintClient');
+    else if (DEMO) langHint = t('settings.langHintDemo');
 
     const langSection = section(
       'settings.lang',
@@ -79,7 +84,7 @@ export function settingsView(ctx) {
           if (ok) toast(t('settings.saved'));
         },
       }),
-      h('p', { class: 'field__hint', text: client ? t('settings.langHintClient') : t('settings.langHintAdmin') }),
+      h('p', { class: 'field__hint', text: langHint }),
     );
 
     let notifySection = null;
@@ -98,18 +103,21 @@ export function settingsView(ctx) {
       );
     }
 
-    const logoutBtn = h('button', { class: 'btn btn--secondary', type: 'button', text: t('header.logout') });
-    logoutBtn.addEventListener('click', () => logout(logoutBtn));
-    const accountSection = section(
-      'settings.account',
-      h(
-        'p',
-        { class: 'settings__account' },
-        h('span', { class: 'settings__name', text: user.name }),
-        user.email ? h('span', { class: 'settings__email', text: user.email }) : null,
-      ),
-      logoutBtn,
-    );
+    let accountSection = null;
+    if (!DEMO) {
+      const logoutBtn = h('button', { class: 'btn btn--secondary', type: 'button', text: t('header.logout') });
+      logoutBtn.addEventListener('click', () => logout(logoutBtn));
+      accountSection = section(
+        'settings.account',
+        h(
+          'p',
+          { class: 'settings__account' },
+          h('span', { class: 'settings__name', text: user.name }),
+          user.email ? h('span', { class: 'settings__email', text: user.email }) : null,
+        ),
+        logoutBtn,
+      );
+    }
 
     mount(
       ctx.root,

@@ -212,12 +212,17 @@ export default {
   'clientForm.name': 'Имя',
   'clientForm.phone': 'Телефон',
   'clientForm.phoneHint': 'Нужен, чтобы отправить ссылку в WhatsApp.',
+  'clientForm.phoneHintDemo': 'В полной версии по этому номеру можно отправить клиенту ссылку для входа в WhatsApp.',
   'clientForm.email': 'Почта Google',
   'clientForm.emailHint':
     'Если клиент войдёт с этой почтой, доступ откроется сам. На эту же почту придут уведомления.',
+  'clientForm.emailHintDemo':
+    'В полной версии клиент будет входить с этой почтой Google и получать на неё письма о новых записях.',
   'clientForm.lang': 'Язык',
   'clientForm.langHint': 'На этом языке клиент получит письма и сообщение в WhatsApp.',
+  'clientForm.langHintDemo': 'В полной версии на этом языке клиент получит письма и сообщение в WhatsApp.',
   'clientForm.notify': 'Отправлять письма о новых записях',
+  'clientForm.notifyDemo': 'Отправлять письма о новых записях (в полной версии)',
   'clientForm.logins': 'Как входит',
   'clientForm.lastLogin': 'Последний вход {date}',
   'clientForm.unlink': 'Отвязать',
@@ -234,6 +239,7 @@ export default {
   'clientForm.created': 'Клиент добавлен. Отправьте ссылку для входа — по ней клиент войдёт через Google.',
   'clientForm.delete': 'Удалить клиента',
   'clientForm.deleteQuestion': 'Клиент потеряет доступ. Его объекты и записи останутся.',
+  'clientForm.deleteQuestionDemo': 'Удалить клиента? Его объекты и записи останутся.',
 
   'toast.incomeAdded': 'Доход добавлен',
   'toast.expenseAdded': 'Расход добавлен',
@@ -251,6 +257,7 @@ export default {
   'settings.lang': 'Язык',
   'settings.langHintAdmin': 'На этом языке будут интерфейс и PDF-отчёты.',
   'settings.langHintClient': 'На этом языке будут интерфейс, письма и PDF-отчёты.',
+  'settings.langHintDemo': 'На этом языке будет интерфейс.',
   'settings.notify': 'Письма о новых записях',
   'settings.notifyLabel': 'Присылать письма на почту',
   'settings.notifyTo': 'Письма приходят на {email}',
@@ -258,6 +265,11 @@ export default {
   'settings.notifyNoEmail': 'Почта не указана — попросите Baspana Remont Astana её добавить.',
   'settings.account': 'Аккаунт',
   'settings.saved': 'Настройки сохранены',
+
+  // Демо-версия (страница-артефакт без сервера): полоса над шапкой.
+  'demo.title': 'Демо-версия.',
+  'demo.text':
+    'Данные хранятся в Claude. PDF-отчёты, письма клиентам и вход для клиентов будут в полной версии на сервере.',
 
   // Ошибки API (SPEC §6) и проверки в интерфейсе.
   'errors.unauthorized': 'Войдите в кабинет.',
@@ -296,4 +308,13 @@ export default {
   'errors.title_required': 'Укажите название.',
   'errors.name_required': 'Укажите имя.',
   'errors.photo_decode': 'Не удалось обработать фото. Выберите JPG или PNG.',
+  // Только в демо-версии: ответы «сервера» внутри страницы и хранилища Claude.
+  'errors.demo_unavailable': 'В демо-версии это недоступно — будет в полной версии на сервере.',
+  'errors.storage_denied': 'Нет права сохранять. Попросите владельца страницы дать вам доступ «Редактор».',
+  'errors.storage_full':
+    'Не удалось сохранить: место для данных закончилось. Удалите ненужные записи или фото и попробуйте ещё раз.',
+  'errors.storage_unavailable': 'Не удалось сохранить: нет связи с базой данных. Проверьте интернет и попробуйте ещё раз.',
+  'errors.storage_failed': 'Не удалось сохранить. Обновите страницу и попробуйте ещё раз.',
+  'errors.photo_upload_unavailable': 'Загружать фото могут только редакторы страницы.',
+  'errors.photo_upload_failed': 'Хранилище фото не приняло файл. Проверьте интернет и попробуйте ещё раз.',
 };

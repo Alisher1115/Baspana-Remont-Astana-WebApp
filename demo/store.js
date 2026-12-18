@@ -3,7 +3,8 @@
 //  • artifact — база данных артефакта: claude.use("db"), коллекции objects, entries, clients,
 //    attachments; один документ на элемент, id документа = String(числовой id).
 //    Фото чеков — claude.use("assets"): в документе хранится только id ассета, картинка
-//    отдаётся по "/_blob/<id>".
+//    отдаётся по "/_blob/<id>". Язык владельца — документ prefs/owner { lang } (localStorage
+//    в песочнице артефакта бывает недоступен); читается один раз при запуске.
 //  • local — проверка на своём компьютере (нет window.claude): localStorage "baspana-demo-v1"
 //    (или память, если хранилище недоступно); при пустом хранилище один раз загружается
 //    seed.json. Фото — Blob в памяти и URL.createObjectURL (до перезагрузки страницы).
@@ -14,6 +15,9 @@
 export const COLLECTIONS = ['clients', 'objects', 'entries', 'attachments'];
 export const STORAGE_KEY = 'baspana-demo-v1';
 export const DB_TIMEOUT_MS = 10_000;
+export const PREFS_PATH = 'prefs/owner';
+// Сколько ждать документ prefs/owner после загрузки коллекций (обычно он уже пришёл).
+const PREFS_WAIT_MS = 1500;
 
 const EPOCH = '1970-01-01T00:00:00.000Z';
 const ID_RE = /^[1-9]\d{0,15}$/;
@@ -176,9 +180,16 @@ function makeStore({ mode, cache, backend }) {
   const store = {
     mode,
     status: 'ready', // 'ready' | 'broken' (база перестала отвечать после загрузки)
+    /** true — можно загружать фото, false — нельзя, null — ещё не известно (ответ не пришёл). */
     get canUpload() {
       return backend.canUpload();
     },
+    /** Язык владельца, сохранённый в базе ('ru' | 'kk'), или null (не сохранён; режим local). */
+    get ownerLang() {
+      return backend.getOwnerLang();
+    },
+    /** Запомнить язык владельца (artifact — документ prefs/owner, запись только при изменении). */
+    setOwnerLang: (lang) => backend.setOwnerLang(lang),
     newId: () => newId(),
 
     async all(collection) {
@@ -286,7 +297,10 @@ async function withRetry(fn) {
   }
 }
 
-function createArtifactBackend({ db, getAssets }) {
+const langOrNull = (value) => (value === 'ru' || value === 'kk' ? value : null);
+
+/** prefs — { lang, written }: язык владельца из документа prefs/owner (читает initArtifactStore). */
+function createArtifactBackend({ db, getAssets, prefs }) {
   // Одна запись за раз в каждый документ: очередь обещаний по пути.
   const chains = new Map();
   function queue(path, fn) {
@@ -303,8 +317,19 @@ function createArtifactBackend({ db, getAssets }) {
     return next;
   }
   return {
-    canUpload: () => Boolean(getAssets()),
+    canUpload() {
+      const assets = getAssets();
+      return assets === undefined ? null : Boolean(assets);
+    },
     persist() {},
+    getOwnerLang: () => langOrNull(prefs.lang),
+    async setOwnerLang(lang) {
+      const value = langOrNull(lang);
+      if (!value || value === langOrNull(prefs.lang)) return;
+      await queue(PREFS_PATH, () => db.doc(PREFS_PATH).set({ lang: value, updatedAt: new Date().toISOString() }));
+      prefs.lang = value;
+      prefs.written = true; // запоздавший ответ первого чтения его уже не перезапишет
+    },
     set(collection, doc) {
       const path = `${collection}/${doc.id}`;
       return queue(path, () => db.doc(path).set(doc));
@@ -376,11 +401,23 @@ async function initArtifactStore({ claude, timeoutMs, onSlow }) {
   const db = await watchSlow(dbPromise, left(), slow);
   if (!db) throw new StoreError('db_unavailable', 'База данных недоступна в этом окне');
 
+  // Язык владельца: один раз читаем prefs/owner, параллельно с коллекциями. Ошибка или нет
+  // документа — язык не сохранён (тогда — язык браузера); при загрузке ничего не пишется.
+  const prefs = { lang: null, written: false };
+  const prefsPromise = Promise.resolve()
+    .then(() => db.doc(PREFS_PATH).get())
+    .then((snap) => {
+      const data = snap && snap.exists && typeof snap.data === 'function' ? snap.data() : null;
+      if (data && typeof data === 'object' && !prefs.written) prefs.lang = langOrNull(data.lang);
+    })
+    .catch((err) => console.warn('[демо] не удалось прочитать язык владельца:', err && (err.code || err.message)));
+
   // Все четыре коллекции — подписками (по одной на коллекцию, на всё время работы страницы).
   // Готово, когда каждая хотя бы раз пришла подтверждённой сервером (fromCache: false).
   const cache = emptyCache();
-  let assets = null;
-  const backend = createArtifactBackend({ db, getAssets: () => assets });
+  // Ответ claude.use("assets"): undefined — ещё не пришёл, null — права загрузки нет.
+  let assets;
+  const backend = createArtifactBackend({ db, getAssets: () => assets, prefs });
   const store = makeStore({ mode: 'artifact', cache, backend });
 
   const confirmed = new Set();
@@ -417,16 +454,23 @@ async function initArtifactStore({ claude, timeoutMs, onSlow }) {
   );
 
   // Ассеты: null — у человека нет права загрузки (тогда фото только показываются).
-  // Если ответ ещё не пришёл, страница открывается без загрузки, а кнопка появится позже.
-  const settleAssets = (value) => {
-    const had = Boolean(assets);
+  // Ответа не ждём: пока его нет, право «ещё не известно» (canUpload === null), а когда он придёт,
+  // подписчики onCanUploadChange узнают об этом (открытое окно записи покажет кнопку или подсказку).
+  assetsPromise.then((value) => {
+    const before = store.canUpload;
     assets = value || null;
-    if (had !== Boolean(assets)) store._emit('upload', Boolean(assets));
-  };
-  const early = await Promise.race([assetsPromise, sleep(Math.min(3000, Math.max(500, left())))
-    .then(() => undefined)]);
-  if (early === undefined) assetsPromise.then(settleAssets);
-  else assets = early || null;
+    if (store.canUpload !== before) store._emit('upload', store.canUpload);
+  });
+  // Язык владельца обычно уже прочитан; если нет — ждём недолго, потом язык браузера.
+  await new Promise((resolve) => {
+    const timer = setTimeout(resolve, PREFS_WAIT_MS);
+    prefsPromise.then(() => {
+      clearTimeout(timer);
+      resolve();
+    });
+  });
+  // Пауза в один такт: уже пришедший ответ об ассетах применяется до запуска приложения.
+  await sleep(0);
 
   return store;
 }
@@ -503,6 +547,9 @@ async function initLocalStore({ storage, loadSeed }) {
   let photoSeq = 0;
   const backend = {
     canUpload: () => true,
+    // Язык в режиме local хранит shim.js (localStorage).
+    getOwnerLang: () => null,
+    async setOwnerLang() {},
     persist() {
       if (!persistTo) return;
       try {

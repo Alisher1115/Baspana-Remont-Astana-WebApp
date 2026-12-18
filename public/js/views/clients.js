@@ -1,6 +1,8 @@
 // /clients (admin, SPEC §13 «Клиенты»): имя, телефон, как входит, письма, объекты.
+// В демо входа и писем нет — колонок «Как входит» и «Письма» тоже (там всегда было бы одно и то же).
 import { h, icon, mount } from '../dom.js';
 import { get, isAbort } from '../api.js';
+import { DEMO } from '../config.js';
 import { t } from '../i18n/index.js';
 import { formatTimestamp } from '../format.js';
 import { loading, loadError, emptyWithLogo } from '../ui/states.js';
@@ -66,7 +68,7 @@ export function clientsView(ctx) {
   }
 
   function clientRow(client) {
-    const mail = mailText(client);
+    const mail = DEMO ? null : mailText(client);
     const open = h('button', {
       class: 'list-table__link',
       type: 'button',
@@ -88,12 +90,14 @@ export function clientsView(ctx) {
         { class: 'list-table__cell list-table__cell--phone', role: 'cell' },
         client.phone ? client.phone : h('span', { class: 'muted', text: t('clients.noPhone') }),
       ),
-      h('td', { class: 'list-table__cell list-table__cell--login', role: 'cell' }, loginCell(client)),
-      h(
-        'td',
-        { class: 'list-table__cell list-table__cell--mail', role: 'cell' },
-        h('span', { class: mail.muted ? 'muted' : 'list-table__email', text: mail.text }),
-      ),
+      DEMO ? null : h('td', { class: 'list-table__cell list-table__cell--login', role: 'cell' }, loginCell(client)),
+      DEMO
+        ? null
+        : h(
+            'td',
+            { class: 'list-table__cell list-table__cell--mail', role: 'cell' },
+            h('span', { class: mail.muted ? 'muted' : 'list-table__email', text: mail.text }),
+          ),
       h(
         'td',
         { class: 'list-table__cell list-table__cell--num list-table__cell--count', role: 'cell' },
@@ -108,7 +112,7 @@ export function clientsView(ctx) {
       h('th', { class: ['list-table__th', extra], role: 'columnheader', scope: 'col', text: t(key) });
     return h(
       'table',
-      { class: 'list-table list-table--clients', role: 'table' },
+      { class: ['list-table', 'list-table--clients', DEMO && 'list-table--clients-short'], role: 'table' },
       h(
         'thead',
         { class: 'list-table__head', role: 'rowgroup' },
@@ -117,8 +121,8 @@ export function clientsView(ctx) {
           { class: 'list-table__row list-table__row--head', role: 'row' },
           th('clients.col.name'),
           th('clients.col.phone', 'list-table__th--phone'),
-          th('clients.col.login'),
-          th('clients.col.mail'),
+          DEMO ? null : th('clients.col.login'),
+          DEMO ? null : th('clients.col.mail'),
           th('clients.col.objects', 'list-table__th--num'),
         ),
       ),

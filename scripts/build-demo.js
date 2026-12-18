@@ -55,7 +55,10 @@ function exportNames(source) {
   return names;
 }
 
-/** Замена должна экспортировать всё, что экспортирует оригинал, — иначе модули приложения не загрузятся. */
+/**
+ * Замена и оригинал экспортируют одно и то же: без экспорта из оригинала не загрузятся модули демо,
+ * а лишний экспорт замены (например, DEMO) приложение могло бы импортировать — и сломался бы кабинет на сервере.
+ */
 function checkExports(originalFile, replacementFile) {
   const original = exportNames(fs.readFileSync(originalFile, 'utf8'));
   const replacement = exportNames(fs.readFileSync(replacementFile, 'utf8'));
@@ -64,6 +67,13 @@ function checkExports(originalFile, replacementFile) {
     fail(
       `${path.relative(ROOT, replacementFile)} не экспортирует ${missing.join(', ')} ` +
         `(есть в ${path.relative(ROOT, originalFile)}). Добавьте их в замену.`,
+    );
+  }
+  const extra = [...replacement].filter((name) => !original.has(name));
+  if (extra.length) {
+    fail(
+      `${path.relative(ROOT, originalFile)} не экспортирует ${extra.join(', ')} ` +
+        `(есть в ${path.relative(ROOT, replacementFile)}). Добавьте их в оригинал — с поведением кабинета на сервере.`,
     );
   }
 }

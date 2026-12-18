@@ -1,5 +1,6 @@
 // Общие константы интерфейса — демо-версия (замена public/js/config.js при сборке
-// scripts/build-demo.js). Экспорты те же, что у public/js/config.js, плюс DEMO и права на фото.
+// scripts/build-demo.js). Набор экспортов — тот же, что у public/js/config.js (проверяют
+// scripts/build-demo.js и tests/demo.test.js); отличаются значения: DEMO, пути к картинкам.
 // Пути к картинкам относительные: страница-артефакт отдаёт свои файлы не от корня сайта.
 export const BRAND_NAME = 'Baspana Remont Astana';
 
@@ -27,10 +28,29 @@ export const PHOTO_QUALITY = 0.82;
 
 // Можно ли добавлять фото чеков. В демо загрузка доступна только тем, кому страница
 // выдала право загрузки (claude.use("assets") не null); остальные видят уже приложенные фото.
+// true — можно, false — нельзя, null — ещё не известно (claude.use("assets") пока не ответил).
 // Живая привязка ES-модуля: boot.js выставляет значение до запуска приложения
-// (и меняет, если право пришло позже) — читать при отрисовке, не копировать при импорте.
+// (и меняет, когда ответ о праве пришёл позже) — читать при отрисовке, не копировать при импорте;
+// открытые окна узнают о смене через onCanUploadChange.
 export let CAN_UPLOAD_PHOTOS = true;
 
+const uploadListeners = new Set();
+
 export function setCanUploadPhotos(value) {
-  CAN_UPLOAD_PHOTOS = Boolean(value);
+  const next = value === null ? null : Boolean(value);
+  if (next === CAN_UPLOAD_PHOTOS) return;
+  CAN_UPLOAD_PHOTOS = next;
+  for (const fn of [...uploadListeners]) {
+    try {
+      fn(next);
+    } catch (err) {
+      console.error(err);
+    }
+  }
+}
+
+/** Подписка на смену CAN_UPLOAD_PHOTOS. Возвращает функцию отписки. */
+export function onCanUploadChange(fn) {
+  uploadListeners.add(fn);
+  return () => uploadListeners.delete(fn);
 }

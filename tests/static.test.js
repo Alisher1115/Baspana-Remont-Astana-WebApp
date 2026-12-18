@@ -193,10 +193,10 @@ describe('статика и SPA (§5.4)', () => {
 const ROOT_TEXT_FILES = ['.gitignore', '.env.example', 'README.md', 'docs/DEPLOY.md'];
 
 describe('Instagram удалён отовсюду (§1)', () => {
-  it('нет упоминаний в server/, public/, scripts/', () => {
+  it('нет упоминаний в server/, public/, scripts/, demo/', () => {
     const textExt = new Set(['.js', '.mjs', '.html', '.css', '.json', '.webmanifest', '.svg', '.txt', '.md']);
     const offenders = [];
-    for (const dir of ['server', 'public', 'scripts']) {
+    for (const dir of ['server', 'public', 'scripts', 'demo']) {
       for (const f of walk(path.join(ROOT, dir))) {
         if (!textExt.has(path.extname(f).toLowerCase())) continue;
         if (/instagram/i.test(fs.readFileSync(f, 'utf8'))) offenders.push(path.relative(ROOT, f));
@@ -216,10 +216,10 @@ describe('вход только через Google: Apple убран (§1)', () =
   // Допустимо: apple-touch-icon (иконка для экрана «Домой» на iPhone) и -apple-system в списке шрифтов.
   const ALLOWED = /apple-touch-icon|-apple-system/gi;
 
-  it('нет упоминаний в server/, public/, scripts/', () => {
+  it('нет упоминаний в server/, public/, scripts/, demo/', () => {
     const textExt = new Set(['.js', '.mjs', '.html', '.css', '.json', '.webmanifest', '.svg', '.txt', '.md']);
     const offenders = [];
-    for (const dir of ['server', 'public', 'scripts']) {
+    for (const dir of ['server', 'public', 'scripts', 'demo']) {
       for (const f of walk(path.join(ROOT, dir))) {
         const rel = path.relative(ROOT, f);
         if (/apple/i.test(path.basename(f).replace(ALLOWED, ''))) offenders.push(rel);

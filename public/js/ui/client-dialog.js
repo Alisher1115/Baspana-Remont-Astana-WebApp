@@ -1,11 +1,13 @@
 // Диалог клиента (admin, SPEC §13): имя, телефон, почта Google, язык, письма.
 // После создания — экран со ссылкой-приглашением. В правке — «Как входит» с «Отвязать»,
 // «Новая ссылка для входа», «Удалить клиента».
+// В демо входа, приглашений и писем нет: после создания окно закрывается, «Как входит» и ссылки
+// для входа не показываются, подсказки говорят, что письма и WhatsApp — в полной версии.
 import { h, uid } from '../dom.js';
 import { post, patch, del, errorText } from '../api.js';
 import { t } from '../i18n/index.js';
 import { formatTimestamp } from '../format.js';
-import { NAME_MAX, PHONE_MAX, EMAIL_MAX, PROVIDERS } from '../config.js';
+import { NAME_MAX, PHONE_MAX, EMAIL_MAX, PROVIDERS, DEMO } from '../config.js';
 import { createDialog } from './dialog.js';
 import { field, textInput, segmented, checkbox, formError, showServerError, confirmInline } from './form.js';
 import { invitePanel } from './invite-panel.js';
@@ -48,7 +50,11 @@ export function openClientDialog({ client = null, returnFocus, onChanged }) {
     autocomplete: 'off',
     value: current ? current.phone : '',
   });
-  const phoneField = field({ label: t('clientForm.phone'), control: phoneInput, hint: t('clientForm.phoneHint') });
+  const phoneField = field({
+    label: t('clientForm.phone'),
+    control: phoneInput,
+    hint: t(DEMO ? 'clientForm.phoneHintDemo' : 'clientForm.phoneHint'),
+  });
 
   const emailInput = textInput({
     type: 'email',
@@ -59,7 +65,11 @@ export function openClientDialog({ client = null, returnFocus, onChanged }) {
     value: current && current.email ? current.email : '',
   });
   emailInput.spellcheck = false;
-  const emailField = field({ label: t('clientForm.email'), control: emailInput, hint: t('clientForm.emailHint') });
+  const emailField = field({
+    label: t('clientForm.email'),
+    control: emailInput,
+    hint: t(DEMO ? 'clientForm.emailHintDemo' : 'clientForm.emailHint'),
+  });
   emailInput.addEventListener('input', () => emailField.clearError());
 
   const langSwitchField = segmented({
@@ -71,11 +81,11 @@ export function openClientDialog({ client = null, returnFocus, onChanged }) {
       { value: 'kk', label: t('lang.kk') },
     ],
   });
-  const langHint = h('p', { class: 'field__hint', text: t('clientForm.langHint') });
+  const langHint = h('p', { class: 'field__hint', text: t(DEMO ? 'clientForm.langHintDemo' : 'clientForm.langHint') });
   const langBlock = h('div', { class: 'field' }, langSwitchField.root, langHint);
 
   const notifyBox = checkbox({
-    label: t('clientForm.notify'),
+    label: t(DEMO ? 'clientForm.notifyDemo' : 'clientForm.notify'),
     checked: current ? current.notify : true,
   });
 
@@ -102,8 +112,8 @@ export function openClientDialog({ client = null, returnFocus, onChanged }) {
     emailField.root,
     langBlock,
     notifyBox.root,
-    isNew ? null : loginsSection(),
-    isNew ? null : inviteSection(),
+    isNew || DEMO ? null : loginsSection(),
+    isNew || DEMO ? null : inviteSection(),
     isNew ? null : deleteSection(),
   );
   dlg.body.append(fieldset);
@@ -235,7 +245,7 @@ export function openClientDialog({ client = null, returnFocus, onChanged }) {
       { class: 'dialog__danger' },
       confirmInline({
         label: t('clientForm.delete'),
-        question: t('clientForm.deleteQuestion'),
+        question: t(DEMO ? 'clientForm.deleteQuestionDemo' : 'clientForm.deleteQuestion'),
         confirmLabel: t('common.delete'),
         cancelLabel: t('common.keep'),
         onConfirm: async () => {
@@ -304,6 +314,14 @@ export function openClientDialog({ client = null, returnFocus, onChanged }) {
       if (isNew) {
         const res = await post('/api/clients', body);
         current = res.client;
+        // Без ссылки-приглашения (в демо её нет) показывать нечего — клиент сохранён, окно закрываем.
+        if (DEMO || !res.invite) {
+          finished = true;
+          changed(); // до close(): список перечитывается в обработчике закрытия окна
+          dlg.close();
+          toast(t('toast.clientAdded'));
+          return;
+        }
         setBusy(false);
         toast(t('toast.clientAdded'));
         changed();

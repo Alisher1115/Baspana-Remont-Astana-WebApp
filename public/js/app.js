@@ -5,8 +5,10 @@ import { initLang, onLangChange } from './i18n/index.js';
 import { getUser, setUser, loadSession, applyUserLanguage } from './session.js';
 import { route, notFound, beforeEach, afterEach, navigate, start, currentPath } from './router.js';
 import { safeNextPath } from './format.js';
+import { DEMO } from './config.js';
 import { closeAllDialogs } from './ui/dialog.js';
 import { renderHeader } from './ui/header.js';
+import { renderDemoBanner } from './ui/demo-banner.js';
 import { loading, loadError } from './ui/states.js';
 import { loginView } from './views/login.js';
 import { inviteView } from './views/invite.js';
@@ -17,6 +19,12 @@ import { settingsView } from './views/settings.js';
 import { notFoundView } from './views/not-found.js';
 
 let started = false;
+
+// Путь текущего экрана без query — у роутера, а не location.pathname: в демо маршрут живёт
+// в location.hash, а location.pathname — путь файла страницы.
+function currentPathname() {
+  return currentPath().split('?')[0];
+}
 
 function isAuthPath(path) {
   return path === '/login' || path.startsWith('/invite/');
@@ -36,13 +44,13 @@ function onLoggedOut() {
 // 401 от любого запроса → /login?next=<текущий путь> (SPEC §13).
 setUnauthorizedHandler(() => {
   setUser(null);
-  if (isAuthPath(location.pathname)) return;
+  if (isAuthPath(currentPathname())) return;
   closeAllDialogs();
   navigate(loginUrl(), { replace: true });
 });
 
 function updateHeader() {
-  renderHeader({ user: getUser(), path: location.pathname, onLoggedOut });
+  renderHeader({ user: getUser(), path: currentPathname(), onLoggedOut });
 }
 
 function registerRoutes() {
@@ -76,6 +84,7 @@ function registerRoutes() {
 
 async function boot() {
   initLang(null);
+  if (DEMO) renderDemoBanner();
   const app = document.getElementById('app');
   mount(app, loading());
   try {
@@ -92,5 +101,8 @@ async function boot() {
     start();
   }
 }
+
+// Демо-версия: полоса «Демо-версия…» над шапкой на всех экранах (перерисовка при смене языка).
+if (DEMO) onLangChange(renderDemoBanner);
 
 boot();

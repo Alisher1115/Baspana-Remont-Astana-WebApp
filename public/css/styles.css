@@ -258,8 +258,16 @@ html.is-auth .app {
 }
 
 /* ---------- шапка ---------- */
+/* viewport-fit=cover: страница рисуется и под вырезом/строкой состояния, а приложение Claude на iPhone
+   кладёт поверх свою верхнюю панель — верх шапки опускаем на safe-area-inset-top (в браузерах это 0). */
 .site-header {
+  padding-top: env(safe-area-inset-top, 0px);
   background: var(--white);
+}
+
+/* Над шапкой стоит полоса демо-версии — отступ от выреза уже у неё */
+.demo-banner + .site-header {
+  padding-top: 0;
 }
 
 /* Золотая полоса орнамента под шапкой: рога и ромб из логотипа, повтор по всей ширине.
@@ -299,6 +307,12 @@ html.is-auth .app {
 
 .skip-link:focus {
   transform: none;
+}
+
+/* Пока ссылка не в фокусе, её не видно и тогда, когда над шапкой есть что-то ещё (полоса демо-версии):
+   сдвиг вверх увёл бы её не за край экрана, а на эту полосу. clip-path, а не visibility — фокус остаётся. */
+.skip-link:not(:focus) {
+  clip-path: inset(50%);
 }
 
 .brand {
@@ -381,6 +395,48 @@ html.is-auth .app {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* ---------- демо-версия: полоса над шапкой (только в сборке демо, DEMO в config.js) ---------- */
+/* Как бордовая панель входа: кремовый текст, золотой акцент, тонкая золотая черта снизу.
+   В потоке страницы, не закреплена — уезжает при прокрутке и не перекрывает нижнюю панель кнопок. */
+.demo-banner {
+  padding: calc(8px + env(safe-area-inset-top, 0px)) 0 8px;
+  border-bottom: 2px solid var(--gold);
+  background: var(--burgundy);
+  color: var(--cream);
+}
+
+/* Поля — как у .site-header__inner: текст начинается над логотипом */
+.demo-banner__text {
+  max-width: var(--page-max);
+  margin: 0 auto;
+  padding: 0 var(--gutter-r) 0 var(--gutter-l);
+  font-size: var(--fs-caption);
+  line-height: 1.45;
+}
+
+.demo-banner__title {
+  color: var(--gold);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/* Полоса «связь с базой прервалась» (demo/boot.js) встаёт выше всех — отступ от выреза у неё */
+.demo-alert {
+  padding-top: calc(12px + env(safe-area-inset-top, 0px));
+}
+
+.demo-alert ~ .demo-banner {
+  padding-top: 8px;
+}
+
+/* Экраны запуска демо (demo/boot.js: «Загрузка…», «Не удаётся связаться…», «Не удалось открыть…»):
+   полосы и шапки над ними ещё нет — отступ от выреза и верхней панели приложения Claude у самого
+   сообщения (в браузерах safe-area-inset-top = 0) */
+.demo-boot {
+  padding-top: env(safe-area-inset-top, 0px);
 }
 
 /* ---------- переключатель языка ---------- */
@@ -1143,6 +1199,11 @@ a.btn--secondary:hover {
 
 .list-table--clients {
   grid-template-columns: minmax(9rem, 1.4fr) auto minmax(11rem, 1.6fr) minmax(10rem, 1.2fr) auto;
+}
+
+/* Демо: без колонок «Как входит» и «Письма» */
+.list-table--clients-short {
+  grid-template-columns: minmax(9rem, 1fr) auto auto;
 }
 
 .list-table > thead,
@@ -2616,11 +2677,11 @@ tbody > .ledger__row:last-child {
     flex: 1 1 100%;
   }
 
-  /* Диалоги — нижняя шторка */
+  /* Диалоги — нижняя шторка (и не выше верхней панели приложения Claude на iPhone) */
   .dialog {
     width: 100%;
     max-width: 100%;
-    max-height: 90dvh;
+    max-height: min(90dvh, calc(100dvh - env(safe-area-inset-top, 0px) - 8px));
     margin: auto 0 0;
     border-radius: 16px 16px 0 0;
   }
@@ -2666,6 +2727,11 @@ tbody > .ledger__row:last-child {
 
   .dialog--viewer .dialog__body {
     padding-inline: 0;
+  }
+
+  /* На весь экран: «Закрыть» — ниже выреза и верхней панели приложения */
+  .dialog--viewer .dialog__head {
+    padding-top: calc(16px + env(safe-area-inset-top, 0px));
   }
 
   .dialog--viewer .viewer__caption {

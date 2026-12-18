@@ -11,8 +11,12 @@ const TEXT = {
     kk: 'Дерекқормен байланыс орнамай тұр. Интернетті тексеріңіз — байланыс орнаған кезде бет өзі ашылады.',
   },
   failed: {
-    ru: 'База данных этой страницы сейчас недоступна. Попробуйте открыть страницу позже.',
-    kk: 'Бұл беттің дерекқоры қазір қолжетімсіз. Бетті кейінірек ашып көріңіз.',
+    ru: 'Не удалось открыть базу данных этой страницы. Обновите страницу через минуту; если не поможет — откройте её заново из Claude.',
+    kk: 'Бұл беттің дерекқоры ашылмады. Бір минуттан кейін бетті жаңартыңыз; көмектеспесе — оны Claude ішінен қайта ашыңыз.',
+  },
+  outside: {
+    ru: 'Эта страница работает только внутри Claude. Откройте её по ссылке на артефакт в Claude.',
+    kk: 'Бұл бет тек Claude ішінде жұмыс істейді. Оны Claude-тағы артефакт сілтемесі арқылы ашыңыз.',
   },
   broken: {
     ru: 'Связь с базой данных прервалась: новые изменения могут не сохраниться. Обновите страницу.',
@@ -34,14 +38,16 @@ function el(tag, className, text, lang) {
   return node;
 }
 
-/** Сообщение на двух языках в #app (стили — существующие классы приложения). */
+/** Сообщение на двух языках в #app (стили — существующие классы приложения).
+ *  Над ним ещё нет ни полосы «Демо-версия», ни шапки: отступ от верхней панели приложения
+ *  Claude на iPhone (safe-area-inset-top) даёт класс demo-boot. */
 function showMessage(key, { error = false } = {}) {
   const app = document.getElementById('app');
   if (!app) return;
   const box = el('div', error ? 'state state--error' : 'state state--loading');
   box.setAttribute('role', error ? 'alert' : 'status');
   box.append(el('p', 'state__text', TEXT[key].ru, 'ru'), el('p', 'state__text', TEXT[key].kk, 'kk'));
-  const page = el('div', 'page page--narrow');
+  const page = el('div', 'page page--narrow demo-boot');
   page.append(box);
   app.replaceChildren(page);
 }
@@ -75,7 +81,12 @@ async function main() {
   let store;
   try {
     const runtime = await detectRuntime();
-    if (runtime === 'none') throw new Error('Нет window.claude: страница открыта вне артефакта');
+    if (runtime === 'none') {
+      clearTimeout(loadingTimer);
+      console.error('[демо] нет window.claude: страница открыта вне артефакта');
+      showMessage('outside', { error: true });
+      return;
+    }
     store = await initStore({
       claude: runtime === 'artifact' ? window.claude : null,
       onSlow: () => {
@@ -91,7 +102,8 @@ async function main() {
   }
   clearTimeout(loadingTimer);
 
-  // Право на загрузку фото: живая привязка в config.js (виды читают её при отрисовке).
+  // Право на загрузку фото: живая привязка в config.js (виды читают её при отрисовке, открытое окно
+  // записи подписано на onCanUploadChange). null — ответ claude.use("assets") ещё не пришёл.
   const config = await import('../config.js');
   if (typeof config.setCanUploadPhotos === 'function') {
     config.setCanUploadPhotos(store.canUpload);

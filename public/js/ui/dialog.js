@@ -130,7 +130,12 @@ function followVisualViewport(el) {
     const keyboard = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
     if (keyboard > 0) {
       el.style.bottom = `${keyboard}px`;
-      el.style.maxHeight = `${Math.round(vv.height * 0.9)}px`;
+      // Как max-height шторки в styles.css, но от видимой высоты: верх шторки (заголовок и «×»)
+      // не уходит под верхнюю панель приложения Claude на iPhone (safe-area-inset-top).
+      // Без поддержки min()/env() браузер не примет второе значение — останется первое.
+      const sheet = Math.round(vv.height * 0.9);
+      el.style.maxHeight = `${sheet}px`;
+      el.style.maxHeight = `min(${sheet}px, calc(${Math.round(vv.height)}px - env(safe-area-inset-top, 0px) - 8px))`;
     } else {
       el.style.removeProperty('bottom');
       el.style.removeProperty('max-height');

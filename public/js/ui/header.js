@@ -1,6 +1,8 @@
-// Шапка: логотип (домик + надпись), разделы для владельца, «Рус / Қаз», имя (→ /settings) и «Выйти».
+// Шапка: логотип (домик + надпись), разделы для владельца, «Рус / Қаз», имя (→ /settings) и «Выйти»
+// (в демо «Выйти» нет: входа там нет, страница всегда открыта владельцем).
 import { h, icon, mount, preserveFocus } from '../dom.js';
 import { post, errorText } from '../api.js';
+import { DEMO } from '../config.js';
 import { t } from '../i18n/index.js';
 import { langSwitch } from './lang-switch.js';
 import { toast } from './toast.js';
@@ -70,6 +72,22 @@ function draw(header, { user, path, onLoggedOut }) {
     h('span', { class: 'site-header__name', text: user.name }),
   );
 
+  const logout = DEMO ? null : logoutButton(onLoggedOut);
+
+  mount(
+    header,
+    h(
+      'div',
+      { class: 'site-header__inner' },
+      h('a', { class: 'skip-link', href: '#app', text: t('header.skip') }),
+      brand,
+      nav,
+      h('div', { class: 'site-header__tools' }, langSwitch({ place: 'header' }), settings, logout),
+    ),
+  );
+}
+
+function logoutButton(onLoggedOut) {
   const logout = h('button', {
     class: 'btn btn--ghost site-header__logout',
     type: 'button',
@@ -89,16 +107,5 @@ function draw(header, { user, path, onLoggedOut }) {
       toast(`${t('header.logoutFailed')} ${errorText(err)}`, { variant: 'error' });
     }
   });
-
-  mount(
-    header,
-    h(
-      'div',
-      { class: 'site-header__inner' },
-      h('a', { class: 'skip-link', href: '#app', text: t('header.skip') }),
-      brand,
-      nav,
-      h('div', { class: 'site-header__tools' }, langSwitch({ place: 'header' }), settings, logout),
-    ),
-  );
+  return logout;
 }
