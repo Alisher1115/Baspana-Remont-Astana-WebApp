@@ -236,7 +236,9 @@ export function renderDigestEmail({ lang, clientName, objects, publicUrl, unsubs
     `<title>${escapeHtml(subject)}</title>`,
     '</head>',
     `<body style="margin:0;padding:0;background:${C.white};color:${C.black};">`,
-    `<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:${C.white};">${escapeHtml(t(L, 'mail.preheader'))}</div>`,
+    // Прехедер (строка-превью в списке писем) скрыт display:none, без белого текста на белом:
+    // «невидимый» текст фильтры спама (rspamd, SpamAssassin) считают признаком спама.
+    `<div style="display:none;mso-hide:all;max-height:0;overflow:hidden;opacity:0;">${escapeHtml(t(L, 'mail.preheader'))}</div>`,
     `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${C.white}" style="background:${C.white};">`,
     `<tr><td align="center" style="padding:20px 14px;">`,
     `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;font-family:${FONT};color:${C.black};">`,

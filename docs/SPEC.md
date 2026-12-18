@@ -35,7 +35,7 @@
 - Фронтенд — статический HTML + CSS + JS-модули без сборки, роутинг через History API.
 
 ```
-package.json            scripts: start, dev, test, seed:demo, admin
+package.json            scripts: start, dev, test, seed:demo, admin, mail:test
 server/
   index.js              запуск: читает .env и env (§2.1), вызывает createApp, слушает PORT
   app.js                export function createApp(options) — §11
@@ -53,6 +53,7 @@ server/
 scripts/
   create-admin.js       npm run admin -- --email azina@gmail.com --name "Азина"
   seed-demo.js          npm run seed:demo (§12)
+  test-mail.js          npm run mail:test -- --to адрес@example.com [--lang kk] — одно тестовое письмо через почту из .env (§8.2)
 public/
   index.html, manifest.webmanifest
   img/                  логотипы и иконки — УЖЕ ГОТОВЫ, не менять (§13)
@@ -72,7 +73,8 @@ docs/DEPLOY.md          на русском: пошагово на VPS PS.kz / H
 "dev": "node --disable-warning=ExperimentalWarning --watch server/index.js",
 "test": "node --disable-warning=ExperimentalWarning --test tests/",
 "seed:demo": "node --disable-warning=ExperimentalWarning scripts/seed-demo.js",
-"admin": "node --disable-warning=ExperimentalWarning scripts/create-admin.js"
+"admin": "node --disable-warning=ExperimentalWarning scripts/create-admin.js",
+"mail:test": "node --disable-warning=ExperimentalWarning scripts/test-mail.js"
 ```
 
 `server/index.js` загружает `.env` из корня, если файл есть (уже заданные переменные окружения не перезаписываются).
@@ -88,7 +90,12 @@ docs/DEPLOY.md          на русском: пошагово на VPS PS.kz / H
 | `UPLOAD_DIR` | `<папка DB_PATH>/uploads` | фото чеков |
 | `TRUST_PROXY` | `0` | `1` — IP клиента из `X-Forwarded-For` |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | — | включают вход через Google |
-| `SMTP_HOST`, `SMTP_PORT` (465), `SMTP_SECURE` (`1` = TLS сразу, `0` = STARTTLS), `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` (`Baspana Remont Astana <noreply@домен>`) | — | отправка писем. Без `SMTP_HOST` письма складываются файлами `.eml` в `OUTBOX_DIR` |
+| `SMTP_HOST` | — | почтовый сервер (Gmail — `smtp.gmail.com`). Без него письма складываются файлами `.eml` в `OUTBOX_DIR` |
+| `SMTP_SECURE` | по порту: `465` → `1`, иначе `0` | `1` — TLS сразу, `0` — STARTTLS. TLS обязателен для любого сервера, кроме локального (§8.2) |
+| `SMTP_PORT` | `465`; при `SMTP_SECURE=0` — `587` | порт SMTP |
+| `SMTP_USER`, `SMTP_PASS` | — | вход (`AUTH`). Gmail: полный адрес ящика и пароль приложения из 16 букв (пробелы, с которыми Google его показывает, убираются) |
+| `MAIL_FROM` | `Baspana Remont Astana <SMTP_USER>`, если `SMTP_USER` — адрес почты, иначе `Baspana Remont Astana <noreply@хост PUBLIC_URL>` | отправитель: `From` и конверт `MAIL FROM`. Адрес без имени получает имя `Baspana Remont Astana`. Для Gmail — тот же адрес, что `SMTP_USER` |
+| `MAIL_REPLY_TO` | — | необязательный `Reply-To`: куда приходят ответы клиентов. Неверный `MAIL_FROM`/`MAIL_REPLY_TO` — ошибка настройки, рассылка на паузе (§8.2) |
 | `OUTBOX_DIR` | `<папка DB_PATH>/outbox` | куда класть письма, если SMTP не настроен. Файлы писем старше 14 дней кабинет удаляет сам (§8.2) |
 | `NOTIFY_DELAY_MINUTES` | `10` | тишина после последнего изменения, после которой уходит сводка |
 | `NOTIFY_MAX_DELAY_MINUTES` | `60` | максимальная задержка сводки |
@@ -423,10 +430,17 @@ Invite     = { url, expiresAt }
 - **События** пишутся в `notification_events` в той же транзакции, что и изменение, только если у объекта есть клиент: `entry_created`, `entry_updated` (снимки `before` и `entry`), `entry_deleted` (снимок), `photo_added` (снимок записи + `photos`). Удаление фото события не создаёт.
 - **Рассылка**: воркер раз в 60 с (`setInterval(...).unref()`; в тестах — `app.runNotifications()`). Для каждого клиента с `pending`-событиями: если с последнего события прошло ≥ `NOTIFY_DELAY_MINUTES` **или** с первого ≥ `NOTIFY_MAX_DELAY_MINUTES` — собрать одно письмо по всем его объектам.
 - **Схлопывание** по `entry_id`: создана и потом изменена → одна строка «новая» с итоговыми данными; создана и удалена → ничего; изменена несколько раз → «было (первое `before`) → стало (последнее)»; изменена и удалена → «удалена». Если после схлопывания писать нечего → события `skipped`.
-- **Получатель**: `users.email`, иначе почта последней личности (по `last_login_at`). `notify = 0` или адреса нет → события `skipped`. Ошибка отправки → `attempts + 1`, остаются `pending`; после 5 неудач → `failed` + лог.
+- **Получатель**: `users.email`, иначе почта последней личности (по `last_login_at`). `notify = 0` или адреса нет → события `skipped`.
+- **Ошибки отправки** (`server/notify/worker.js`; класс ошибки — поля `scope`/`temporary`, `server/mail/smtp.js`):
+  - *общая* — дело не в письме: нет соединения, TLS, вход, отказ отправителю на `MAIL FROM`, лимит отправки ящика (`4.4.5`/`5.4.5`, «sending limit/quota»), ответ `421` или обрыв связи на любом шаге до точки в конце `DATA`, неверный `MAIL_FROM`/`MAIL_REPLY_TO`, сбой папки `OUTBOX_DIR`. Проход прерывается, рассылка встаёт на паузу, `attempts` не растут, события остаются `pending`. Пауза: временный сбой (сеть, 4xx) — 1, 2, 4 … 30 мин; ошибка настройки (5xx при входе или на `MAIL FROM`, сертификат, нет TLS) — 60 мин. В лог — первая ошибка, дальше не чаще раза в час или при смене причины; восстановление — тоже.
+  - *временная ошибка письма* — 4xx на `RCPT`/`DATA` (в том числе `452 4.2.2` — ящик получателя переполнен) или нет ответа на точку в конце `DATA`: `attempts + 1`, повтор этому клиенту не раньше чем через 5 мин, 30 мин, 2 ч, 6 ч; после 5 неудач → `failed` + лог.
+  - *постоянная ошибка письма* — 5xx на `RCPT`/`DATA` (например, `550 5.1.1`, `552 5.2.2`), неверный адрес получателя: `attempts + 1` и сразу `failed` + лог.
+  - прочие ошибки (без класса): `attempts + 1`, повтор на следующем проходе; после 5 неудач → `failed` + лог.
+  - Защита от пробки: если письмо одного клиента 3 раза подряд вызвало общую паузу, в следующих проходах оно идёт последним; если в том же проходе другим клиентам письма ушли, а ему снова общая ошибка — она считается временной ошибкой этого письма.
+  - Паузы и сроки повтора хранятся в памяти: после перезапуска (например, с исправленным паролем) — сразу новая попытка.
 - **Письмо** — на языке клиента (`users.lang`), `multipart/alternative` (текст + HTML), все данные экранированы. Тема: «Baspana Remont Astana: изменения по объекту «{title}»» (несколько объектов — «Baspana Remont Astana: изменения по вашим объектам»). Тело: приветствие по имени; по каждому объекту — название, строки изменений: `+ 2 500 000 ₸ — Предоплата, 18.12.2026` (доход), `− 1 000 000 ₸ — Сухие смеси, 18.12.2026 (2 фото)` (расход), «Изменено: было … → стало …», «Удалено: …»; затем текущие «Внесено / Потрачено / Остаток» и кнопка-ссылка «Открыть в кабинете» (`PUBLIC_URL/objects/:id`). Внизу: «Не хотите получать такие письма? Отключить уведомления: <ссылка>».
 - **Отписка**: при отправке создаётся (если нет) токен, в БД — `notify_token_hash`. Ссылка `PUBLIC_URL/notify/off?t=<token>`. `GET` показывает маленькую HTML-страницу на языке клиента с кнопкой «Отключить уведомления» (форма `POST /notify/off`, токен в скрытом поле) — сам GET ничего не меняет (почтовые сканеры открывают ссылки). `POST` ставит `notify = 0` и показывает «Уведомления отключены. Включить снова можно в кабинете, в настройках.» Заголовки `List-Unsubscribe: <URL>` и `List-Unsubscribe-Post: List-Unsubscribe=One-Click` (RFC 8058, POST на тот же URL с телом `List-Unsubscribe=One-Click` тоже отключает).
-- **SMTP-клиент** (`server/mail/`): TLS сразу (`SMTP_SECURE=1`, порт 465) или STARTTLS (587), `EHLO <host из PUBLIC_URL>`, `AUTH PLAIN` (фолбэк `AUTH LOGIN`), тема в RFC 2047 (UTF-8 base64), тело base64 UTF-8, заголовки `Date`, `Message-ID`, `MIME-Version`. Таймаут 20 с. Без `SMTP_HOST` письмо пишется файлом `.eml` в `OUTBOX_DIR` (так удобно проверять локально) и считается отправленным.
+- **SMTP-клиент** (`server/mail/`): TLS сразу (`SMTP_SECURE=1`, порт 465) или STARTTLS (587); сертификат сервера проверяется всегда (имя — `SMTP_HOST`, TLS ≥ 1.2). Если сервер не предложил STARTTLS, ни пароль, ни письмо не отправляются — кроме сервера на этом же компьютере (`localhost`, `127.*`, `::1`). `EHLO <host из PUBLIC_URL>`, `AUTH PLAIN` (фолбэк `AUTH LOGIN`), тема в RFC 2047 (UTF-8 base64), тело base64 UTF-8, заголовки `Date`, `Message-ID` (домен — из адреса `From`), `MIME-Version`, `Reply-To` (если задан `MAIL_REPLY_TO`). Таймаут 20 с на команду (ответа на точку в конце `DATA` ждём 60 с). Без `SMTP_HOST` письмо пишется файлом `.eml` в `OUTBOX_DIR` (так удобно проверять локально) и считается отправленным. Проверка настроек одним письмом — `npm run mail:test -- --to адрес@example.com [--lang kk]` (`scripts/test-mail.js`).
 - **Срок хранения** (§5.7): в событиях и письмах — содержимое записей, в том числе удалённых, поэтому периодическая чистка (при запуске и раз в 10 минут, вместе с просроченными сессиями) удаляет события не в статусе `pending` с `created_at` старше 14 дней и файлы писем в `OUTBOX_DIR` (только свои имена: `YYYYMMDD-HHMMSS-<12 hex>.eml` и недописанные `….eml.tmp`) с временем изменения старше 14 дней. Время — по часам приложения (`options.now`).
 
 ## 9. PDF-отчёт

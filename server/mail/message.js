@@ -1,5 +1,7 @@
 // Сборка письма RFC 5322 / MIME: заголовки в RFC 2047 (UTF-8 base64), тела base64 UTF-8,
 // multipart/alternative (текст + HTML). Внедрение CR/LF в заголовки невозможно (§8.2).
+// Готовое письмо — только 7-битный ASCII со строками ≤ 998 символов и переводами строк CRLF,
+// поэтому серверу не нужны ни 8BITMIME, ни SMTPUTF8.
 import crypto from 'node:crypto';
 import { domainToASCII } from 'node:url';
 
@@ -11,6 +13,9 @@ const RESERVED = new Set([
   'to',
   'cc',
   'bcc',
+  'reply-to',
+  'sender',
+  'return-path',
   'subject',
   'date',
   'message-id',
@@ -19,11 +24,17 @@ const RESERVED = new Set([
   'content-transfer-encoding',
 ]);
 
+/**
+ * Ошибка сборки письма. Повтор не поможет (temporary = false); scope — 'message' (плохой адрес
+ * получателя или данные письма) или 'global' (ошибка настройки, например MAIL_FROM).
+ */
 export class MailError extends Error {
-  constructor(message, code = 'MAIL_INVALID') {
+  constructor(message, code = 'MAIL_INVALID', { scope = 'message' } = {}) {
     super(message);
     this.name = 'MailError';
     this.code = code;
+    this.temporary = false;
+    this.scope = scope;
   }
 }
 
@@ -66,16 +77,18 @@ export function parseAddress(value) {
 }
 
 /**
- * RFC 2047: UTF-8 base64 encoded-words, каждое ≤ 75 символов, символы не разрываются.
- * firstOffset — сколько символов строки уже занято («Subject: »), чтобы первая строка была ≤ 78.
+ * RFC 2047: UTF-8 base64 encoded-words, каждое ≤ 75 символов, символы (UTF-8-последовательности)
+ * не разрываются. Строка заголовка с encoded-word — не длиннее 76 символов (RFC 2047 §2):
+ * firstOffset — сколько символов первой строки уже занято («Subject: »).
  * Возвращает массив слов (их соединяют свёрткой CRLF + пробел).
  */
 export function encodeWords(text, firstOffset = 0) {
   const words = [];
   let chunk = '';
   let bytes = 0;
-  // строка = отступ + 12 символов обёртки + base64 (4 символа на 3 байта) ≤ 78
-  const firstMax = Math.max(3, Math.min(45, Math.floor((66 - firstOffset) / 4) * 3));
+  // строка = отступ + 12 символов обёртки «=?UTF-8?B?…?=» + base64 (4 символа на 3 байта) ≤ 76;
+  // следующие строки: пробел + 12 + 60 (45 байт) = 73
+  const firstMax = Math.max(3, Math.min(45, Math.floor((64 - firstOffset) / 4) * 3));
   for (const ch of String(text)) {
     const n = Buffer.byteLength(ch, 'utf8');
     if (bytes + n > (words.length ? 45 : firstMax) && chunk) {
@@ -122,11 +135,18 @@ function foldAscii(nameLen, v) {
   return out;
 }
 
-/** { name, email } → значение заголовка From/To. */
+/** { name, email } → значение заголовка From/To/Reply-To (firstOffset — длина «From: »). */
 export function formatAddress({ name, email }, firstOffset = 0) {
   if (!name) return email;
-  if (needsEncoding(name)) return `${encodeWords(name, firstOffset).join(`${CRLF} `)} <${email}>`;
-  // ASCII-имя — quoted-string
+  if (needsEncoding(name)) {
+    const words = encodeWords(name, firstOffset);
+    const last = words.length === 1 ? firstOffset + words[0].length : 1 + words[words.length - 1].length;
+    // строка с encoded-word ≤ 76 символов: длинный адрес — на свою строку свёртки (CFWS перед «<» допустим)
+    const sep = last + 2 + email.length + 1 > 76 ? `${CRLF} ` : ' ';
+    return `${words.join(`${CRLF} `)}${sep}<${email}>`;
+  }
+  // ASCII-имя из atext и пробелов (RFC 5322 phrase) — как есть («Baspana Remont Astana <…>»), иначе quoted-string
+  if (/^[A-Za-z0-9!#$%&'*+\-/=?^_`{|}~ ]+$/.test(name)) return `${name} <${email}>`;
   return `"${name.replace(/[\\"]/g, (c) => `\\${c}`)}" <${email}>`;
 }
 
@@ -141,9 +161,19 @@ export function formatDate(d = new Date()) {
   );
 }
 
+/** Тело base64 строками по 76 символов; текст сначала в каноническом виде MIME — переводы строк CRLF (RFC 2049). */
 function base64Lines(text) {
-  const b64 = Buffer.from(String(text), 'utf8').toString('base64');
+  const canonical = String(text).replace(/\r\n|\r|\n/g, CRLF);
+  const b64 = Buffer.from(canonical, 'utf8').toString('base64');
   return b64.match(/.{1,76}/g)?.join(CRLF) ?? '';
+}
+
+/** Последняя проверка перед отправкой: только ASCII, только CRLF, строки ≤ 998 (RFC 5322 2.1.1). */
+function assertWireSafe(raw) {
+  // eslint-disable-next-line no-control-regex
+  if (/[^\x00-\x7f]/.test(raw)) throw new MailError('в письме остались не-ASCII символы', 'MAIL_INVALID');
+  if (/\r(?!\n)|(?<!\r)\n/.test(raw)) throw new MailError('в письме голые CR или LF', 'MAIL_INVALID');
+  if (raw.split(CRLF).some((l) => l.length > 998)) throw new MailError('в письме строка длиннее 998 символов', 'MAIL_INVALID');
 }
 
 /** Проверка имени и значения дополнительного заголовка; CR/LF/NUL → MailError. */
@@ -154,7 +184,7 @@ function extraHeader(name, value) {
   if (/[\r\n\0]/.test(v)) throw new MailError(`в заголовке ${name} недопустимы переводы строк`);
   // eslint-disable-next-line no-control-regex
   const clean = v.replace(/[\u0000-\u001f\u007f]/g, ' ').trim();
-  const out = needsEncoding(clean) ? encodeWords(clean).join(`${CRLF} `) : clean;
+  const out = needsEncoding(clean) ? encodeWords(clean, name.length + 2).join(`${CRLF} `) : clean;
   const line = `${name}: ${out}`;
   if (line.split(CRLF).some((l) => l.length > 998)) throw new MailError(`заголовок ${name} слишком длинный`);
   return line;
@@ -162,24 +192,35 @@ function extraHeader(name, value) {
 
 /**
  * Собирает письмо. Возвращает { raw (строка с CRLF), messageId, from, to: [email] }.
- * opts: { from, to (строка | массив | {name,email}), subject, text, html?, headers?, date?, messageIdDomain? }
+ * opts: { from, to (строка | массив | {name,email}), subject, text, html?, replyTo?, headers?, date?, messageIdDomain? }
+ * Адрес from — и в заголовке From, и в конверте (MAIL FROM): Gmail не принимает или переписывает расхождения.
+ * Bcc/Cc не формируются: получатели — только из to.
  */
-export function buildMessage({ from, to, subject, text, html, headers, date = new Date(), messageIdDomain } = {}) {
-  const sender = parseAddress(from);
+export function buildMessage({ from, to, subject, text, html, replyTo, headers, date = new Date(), messageIdDomain } = {}) {
+  let sender;
+  try {
+    sender = parseAddress(from);
+  } catch (err) {
+    throw new MailError(`MAIL_FROM: ${err.message}`, 'MAIL_CONFIG', { scope: 'global' });
+  }
   const recipients = (Array.isArray(to) ? to : [to]).map(parseAddress);
   if (!recipients.length) throw new MailError('нет получателя');
   if (typeof text !== 'string' && typeof html !== 'string') throw new MailError('пустое письмо');
+  const replies = replyTo ? (Array.isArray(replyTo) ? replyTo : [replyTo]).map(parseAddress) : [];
 
   const domain = messageIdDomain || sender.email.split('@')[1];
   const messageId = `<${crypto.randomBytes(16).toString('hex')}@${domain}>`;
   const lines = [
     `From: ${formatAddress(sender, 6)}`,
     `To: ${recipients.map((r, i) => formatAddress(r, i ? 1 : 4)).join(`,${CRLF} `)}`,
+  ];
+  if (replies.length) lines.push(`Reply-To: ${replies.map((r, i) => formatAddress(r, i ? 1 : 10)).join(`,${CRLF} `)}`);
+  lines.push(
     `Subject: ${unstructured('Subject'.length, subject ?? '')}`,
     `Date: ${formatDate(date)}`,
     `Message-ID: ${messageId}`,
     'MIME-Version: 1.0',
-  ];
+  );
   for (const [name, value] of Object.entries(headers || {})) {
     if (value === undefined || value === null) continue;
     lines.push(extraHeader(name, value));
@@ -207,5 +248,6 @@ export function buildMessage({ from, to, subject, text, html, headers, date = ne
     body = `${base64Lines(isHtml ? html : text)}${CRLF}`;
   }
   const raw = `${lines.join(CRLF)}${CRLF}${CRLF}${body}`;
+  assertWireSafe(raw);
   return { raw, messageId, from: sender.email, to: recipients.map((r) => r.email) };
 }

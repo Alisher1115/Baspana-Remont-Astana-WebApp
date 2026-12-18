@@ -134,16 +134,26 @@ export function resolveMinutes(value, fallback) {
   return Number.isFinite(n) && n >= 0 ? n : fallback;
 }
 
+const MAIL_BRAND = 'Baspana Remont Astana';
+const BARE_EMAIL = /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/;
+
 /**
  * Настройки SMTP (§8.2) или undefined, если SMTP_HOST не задан (тогда письма — файлами в OUTBOX_DIR).
  * SMTP_SECURE: 1 — TLS сразу (465), 0 — STARTTLS (587); не задан — по порту (465 → TLS).
+ * SMTP_PORT не задан: 465, а при SMTP_SECURE=0 — 587 (STARTTLS на 465 не бывает).
+ * MAIL_FROM не задан: «Baspana Remont Astana <SMTP_USER>», если SMTP_USER — адрес почты (Gmail и почта
+ * хостинга отправляют только от имени своего ящика), иначе noreply@<хост PUBLIC_URL>.
+ * MAIL_FROM — голый адрес: имя «Baspana Remont Astana» добавляется. MAIL_REPLY_TO — необязательный Reply-To.
+ * SMTP_PASS передаётся как есть (пробелы пароля приложения Google убирает server/mail/smtp.js).
  */
 export function smtpFromEnv(env = process.env, publicUrl = resolvePublicUrl(env)) {
   const host = env.SMTP_HOST && env.SMTP_HOST.trim();
   if (!host) return undefined;
+  const value = (key) => (env[key] && env[key].trim() ? env[key].trim() : undefined);
+  const secureRaw = value('SMTP_SECURE');
   const portRaw = Number(env.SMTP_PORT);
-  const port = Number.isInteger(portRaw) && portRaw > 0 && portRaw < 65536 ? portRaw : 465;
-  const secureRaw = env.SMTP_SECURE && env.SMTP_SECURE.trim();
+  const portSet = Number.isInteger(portRaw) && portRaw > 0 && portRaw < 65536 && String(env.SMTP_PORT).trim() !== '';
+  const port = portSet ? portRaw : secureRaw && !envFlag(secureRaw) ? 587 : 465;
   const secure = secureRaw ? envFlag(secureRaw) : port === 465;
   let domain = 'localhost';
   try {
@@ -151,14 +161,18 @@ export function smtpFromEnv(env = process.env, publicUrl = resolvePublicUrl(env)
   } catch {
     /* неверный PUBLIC_URL: server/index.js не запустит сервер (checkPublicUrl) */
   }
-  const from = env.MAIL_FROM && env.MAIL_FROM.trim() ? env.MAIL_FROM.trim() : `Baspana Remont Astana <noreply@${domain}>`;
+  const user = value('SMTP_USER');
+  let from = value('MAIL_FROM');
+  if (!from) from = `${MAIL_BRAND} <${user && BARE_EMAIL.test(user) ? user : `noreply@${domain}`}>`;
+  else if (BARE_EMAIL.test(from)) from = `${MAIL_BRAND} <${from}>`;
   return {
     host,
     port,
     secure,
-    user: env.SMTP_USER && env.SMTP_USER.trim() ? env.SMTP_USER.trim() : undefined,
+    user,
     pass: env.SMTP_PASS ? env.SMTP_PASS : undefined,
     from,
+    replyTo: value('MAIL_REPLY_TO'),
   };
 }
 

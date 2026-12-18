@@ -12,6 +12,7 @@
     "dev": "node --disable-warning=ExperimentalWarning --watch server/index.js",
     "test": "node --disable-warning=ExperimentalWarning --test \"tests/*.test.js\"",
     "seed:demo": "node --disable-warning=ExperimentalWarning scripts/seed-demo.js",
-    "admin": "node --disable-warning=ExperimentalWarning scripts/create-admin.js"
+    "admin": "node --disable-warning=ExperimentalWarning scripts/create-admin.js",
+    "mail:test": "node --disable-warning=ExperimentalWarning scripts/test-mail.js"
   }
 }
