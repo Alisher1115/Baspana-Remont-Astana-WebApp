@@ -1,0 +1,19 @@
+# Данные: база, фото чеков, письма из outbox
+data/
+*.db*
+
+# Секреты
+.env
+
+node_modules/
+
+# Сборка демо-страницы (node scripts/build-demo.js)
+dist/
+
+# Служебные файлы систем и редакторов
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.log

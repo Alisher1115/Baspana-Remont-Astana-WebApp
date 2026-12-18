@@ -1,0 +1,131 @@
+/* Страница отписки от писем (/notify/off, §8.2). Стиль логотипа, как в кабинете:
+   белый фон, чёрный текст, Montserrat, бордовая кнопка, золотая полоса орнамента под логотипом. */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body.notify-page {
+  margin: 0;
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 32px 20px;
+  background: #ffffff;
+  color: #000000;
+  font-family: 'Montserrat', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+.notify {
+  width: 100%;
+  max-width: 420px;
+  text-align: center;
+}
+
+.notify__logo {
+  display: block;
+  width: 150px;
+  height: auto;
+  margin: 0 auto 20px;
+}
+
+/* Отрезок полосы орнамента под логотипом: рога ◆ рога ◆ рога — симметрично.
+   Плитка 179×60 при высоте 16px шириной 47.7px; 123px = две плитки и ещё одни рога. */
+.notify__ornament {
+  width: 123px;
+  height: 16px;
+  margin: 0 auto 28px;
+  background: url('/img/ornament-band-gold.webp') left center / auto 16px repeat-x;
+}
+
+.notify__title {
+  margin: 0 0 12px;
+  font-size: 24px;
+  line-height: 1.25;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+  hyphens: auto;
+}
+
+.notify__text {
+  margin: 0 0 24px;
+  color: #000000;
+  overflow-wrap: anywhere;
+  hyphens: auto;
+}
+
+.notify__form {
+  margin: 0 0 16px;
+}
+
+/* Бордовый логотипа #7A1C25: белый текст 10.4:1 */
+.notify__button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 48px;
+  padding: 12px 20px;
+  border: 0;
+  border-radius: 6px;
+  background: #7a1c25;
+  color: #ffffff;
+  font: inherit;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.notify__button:hover,
+.notify__button:active {
+  background: #5c121a;
+}
+
+.notify__button:focus-visible,
+.notify__link:focus-visible {
+  outline: 2px solid #000000;
+  outline-offset: 2px;
+}
+
+.notify__secondary {
+  margin: 0;
+}
+
+.notify__link {
+  display: inline-block;
+  padding: 12px 4px;
+  min-height: 44px;
+  color: #7a1c25;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.notify__link:hover {
+  color: #5c121a;
+}
+
+@media (max-width: 400px) {
+  .notify__logo {
+    width: 120px;
+    margin-bottom: 16px;
+  }
+
+  .notify__ornament {
+    margin-bottom: 20px;
+  }
+
+  .notify__title {
+    font-size: 21px;
+  }
+}
