@@ -335,6 +335,27 @@ describe('рассылка сводок (§8.2)', () => {
     assert.ok(normSpaces(msg.html).includes('Открыть в кабинете'));
   });
 
+  it('внизу — «добавьте <адрес From> в контакты», если mailer сообщает адрес отправителя; иначе строки нет', async (t) => {
+    const e = await setup(t);
+    const a = e.client({ email: 'a@example.com' });
+    const b = e.client({ email: 'b@example.com', lang: 'kk' });
+    const oa = await e.object({ title: 'Квартира', clientId: a.id });
+    await e.entry(oa.id, { description: 'Плитка' });
+    e.clock.advance(10);
+    await e.run();
+    assert.ok(!textOf(e.to(a)[0]).includes('«Спам»'), 'адрес отправителя неизвестен — строки нет');
+
+    e.mailer.senderEmail = 'office@example.kz';
+    const ob = await e.object({ title: 'Үй', clientId: b.id });
+    await e.entry(ob.id, { description: 'Плитка' });
+    e.clock.advance(10);
+    await e.run();
+    const [msg] = e.to(b);
+    const line = 'Хаттар «Спам» қалтасына түспеуі үшін office@example.kz мекенжайын контактілерге қосыңыз.';
+    assert.ok(textOf(msg).includes(line), textOf(msg));
+    assert.ok(normSpaces(msg.html).includes(line));
+  });
+
   it('данные в HTML-версии экранируются', async (t) => {
     const e = await setup(t);
     const c = e.client({ name: 'Айгерим <i>' });

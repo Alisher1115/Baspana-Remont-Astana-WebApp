@@ -1,7 +1,18 @@
 // Ссылка-приглашение: поле только для чтения, «Скопировать», «Отправить в WhatsApp».
 import { h, icon, uid } from '../dom.js';
 import { t, isLang } from '../i18n/index.js';
+import { getUser } from '../session.js';
 import { toast } from './toast.js';
+
+/**
+ * Адрес, с которого клиенту придут письма (User.senderEmail владельца), или '' — письма через SMTP
+ * не настроены или клиенту выключены (тогда и обещать их в сообщении нельзя).
+ */
+export function inviteSenderEmail(client) {
+  const user = getUser();
+  if (!client || !client.notify) return '';
+  return user && typeof user.senderEmail === 'string' ? user.senderEmail : '';
+}
 
 /**
  * Цифры телефона для wa.me (код страны + номер). Казахстанские записи:
@@ -14,9 +25,19 @@ export function whatsappDigits(phone) {
   return digits;
 }
 
-/** Текст сообщения — на языке клиента (SPEC §13). */
-export function whatsappUrl({ name, phone, url, lang }) {
-  const text = t('invite.whatsapp', { name, url }, isLang(lang) ? lang : undefined);
+/**
+ * Текст сообщения — на языке клиента (SPEC §13). Известен адрес, с которого приходят письма (senderEmail), —
+ * перед ссылкой фраза «Письма о новых записях будут приходить с адреса … — добавьте его в контакты…».
+ */
+export function whatsappText({ name, url, lang, senderEmail }) {
+  const l = isLang(lang) ? lang : undefined;
+  const senderHint = senderEmail ? t('invite.senderHint', { email: senderEmail }, l) : '';
+  // без адреса {senderHint} пуст — двойной пробел на его месте убираем
+  return t('invite.whatsapp', { name, url, senderHint }, l).replace(/ {2,}/g, ' ');
+}
+
+export function whatsappUrl({ name, phone, url, lang, senderEmail }) {
+  const text = whatsappText({ name, url, lang, senderEmail });
   const digits = whatsappDigits(phone);
   return `https://wa.me/${digits}?text=${encodeURIComponent(text)}`;
 }
@@ -40,7 +61,7 @@ async function copyText(text, input) {
   }
 }
 
-/** invite = { url, expiresAt }; client = { name, phone, lang } */
+/** invite = { url, expiresAt }; client = { name, phone, lang, notify } */
 export function invitePanel(invite, client) {
   const inputId = uid('invite');
   const input = h('input', {
@@ -65,7 +86,13 @@ export function invitePanel(invite, client) {
 
   const whatsapp = h('a', {
     class: 'btn btn--secondary',
-    href: whatsappUrl({ name: client.name, phone: client.phone, url: invite.url, lang: client.lang }),
+    href: whatsappUrl({
+      name: client.name,
+      phone: client.phone,
+      url: invite.url,
+      lang: client.lang,
+      senderEmail: inviteSenderEmail(client),
+    }),
     target: '_blank',
     rel: 'noopener noreferrer',
     text: t('invite.whatsappSend'),

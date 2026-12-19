@@ -1,5 +1,5 @@
-// /settings (SPEC §13 «Настройки»): язык; для клиента — письма о новых записях; «Аккаунт» с «Выйти»;
-// внизу — ссылка на политику конфиденциальности.
+// /settings (SPEC §13 «Настройки»): язык; для клиента — письма о новых записях (и с какого адреса они приходят);
+// «Аккаунт» с «Выйти»; внизу — ссылка на политику конфиденциальности.
 // В демо (только владелец, без входа и писем) — один язык: «Аккаунта», «Выйти» и ссылки на политику нет.
 import { h, mount, uid, preserveFocus } from '../dom.js';
 import { patch, post, errorText } from '../api.js';
@@ -12,6 +12,17 @@ import { checkbox } from '../ui/form.js';
 import { privacyLink } from '../ui/privacy-link.js';
 import { toast } from '../ui/toast.js';
 import { setTitle, redrawOnLangChange } from './common.js';
+
+/**
+ * Клиенту: с какого адреса приходят письма и что делать, если письмо попало в «Спам»; иначе ''.
+ * senderEmail сервер отдаёт, только когда письма уходят через SMTP (в демо его нет). Строка — пока письма
+ * клиенту действительно идут: уведомления включены и есть адрес получателя.
+ */
+export function senderHintText(user) {
+  if (!user || user.role !== 'client' || !user.senderEmail || !user.notify) return '';
+  const to = user.notifyEmail !== undefined ? user.notifyEmail : user.email;
+  return to ? t('settings.notifyFrom', { email: user.senderEmail }) : '';
+}
 
 export function settingsView(ctx) {
   let notifyBusy = false;
@@ -98,10 +109,13 @@ export function settingsView(ctx) {
         onChange: (value) => changeNotify(box.input, value),
       });
       box.input.dataset.focusKey = 'settings-notify';
+      const fromHint = senderHintText(user);
       notifySection = section(
         'settings.notify',
         box.root,
         h('p', { class: 'settings__status', text: notifyStatus(user) }),
+        // settings__status — длинный адрес переносится (overflow-wrap: anywhere), field__hint — мелкий шрифт
+        fromHint ? h('p', { class: 'settings__status field__hint', text: fromHint }) : null,
       );
     }
 

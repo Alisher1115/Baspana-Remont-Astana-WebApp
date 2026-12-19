@@ -63,7 +63,7 @@ function configWarnings(smtp, sender) {
 
 /**
  * createMailer({ smtp?: { host, port, secure, user, pass, from, replyTo? }, outboxDir, publicUrl })
- * → { mode: 'smtp' | 'outbox', from, warnings: string[],
+ * → { mode: 'smtp' | 'outbox', from, senderEmail (адрес From без имени), warnings: string[],
  *     send({ to, subject, text, html, headers }) → Promise<{ messageId, response? (SMTP), file? (outbox) }> }
  * В режиме outbox письмо — валидный RFC 5322 .eml (UTF-8, multipart/alternative), папка создаётся.
  * EHLO — хост PUBLIC_URL; домен Message-ID — домен адреса From (для Gmail — @gmail.com);
@@ -113,6 +113,7 @@ export function createMailer({ smtp, outboxDir, publicUrl } = {}) {
   return {
     mode: useSmtp ? 'smtp' : 'outbox',
     from: `${sender.name} <${sender.email}>`,
+    senderEmail: sender.email,
     warnings: configWarnings(useSmtp ? smtp : null, sender),
     send,
   };

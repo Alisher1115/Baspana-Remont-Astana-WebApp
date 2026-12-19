@@ -10,7 +10,7 @@ import { PUBLIC_DIR } from './helpers.js';
 
 const load = (rel) => import(pathToFileURL(path.join(PUBLIC_DIR, 'js', rel)).href);
 
-describe('WhatsApp: номер для wa.me', () => {
+describe('WhatsApp: номер и текст для wa.me', () => {
   it('казахстанские записи номера → 7 + 10 цифр', async () => {
     const { whatsappDigits } = await load('ui/invite-panel.js');
     const cases = [
@@ -26,6 +26,76 @@ describe('WhatsApp: номер для wa.me', () => {
       ['+49 30 1234567', '49301234567'],
     ];
     for (const [input, expected] of cases) assert.equal(whatsappDigits(input), expected, String(input));
+  });
+
+  it('текст: адрес отправителя писем известен — перед ссылкой совет добавить его в контакты; неизвестен — как раньше', async () => {
+    const { whatsappText, whatsappUrl } = await load('ui/invite-panel.js');
+    const url = 'https://cabinet.example.kz/invite/abc_DEF-123';
+    const sender = 'baspana.remont.astana@gmail.com';
+    const head = 'Здравствуйте, Айгерим! Это Baspana Remont Astana. Для входа нужен аккаунт Google (например, почта Gmail).';
+    const tail = `По ссылке — кабинет с расходами по вашему ремонту: ${url}`;
+    assert.equal(whatsappText({ name: 'Айгерим', url, lang: 'ru' }), `${head} ${tail}`);
+    const ru = whatsappText({ name: 'Айгерим', url, lang: 'ru', senderEmail: sender });
+    assert.equal(
+      ru,
+      `${head} Письма о новых записях будут приходить с адреса ${sender} — добавьте его в контакты, чтобы они не попадали в «Спам». ${tail}`,
+    );
+    const kkPlain = whatsappText({ name: 'Ерлан', url, lang: 'kk' });
+    const kk = whatsappText({ name: 'Ерлан', url, lang: 'kk', senderEmail: sender });
+    assert.ok(!kkPlain.includes('Спам') && !/ {2}/.test(kkPlain), kkPlain);
+    assert.ok(kk.includes(`${sender} мекенжайынан келеді`) && kk.includes('контактілерге'), kk);
+    for (const text of [ru, kk, kkPlain]) {
+      assert.ok(text.endsWith(url), 'ссылка — в конце сообщения');
+      assert.ok(!/ {2}/.test(text), 'без двойных пробелов');
+    }
+
+    const link = whatsappUrl({ name: 'Айгерим', phone: '8 701 123 45 67', url, lang: 'ru', senderEmail: sender });
+    assert.match(link, /^https:\/\/wa\.me\/77011234567\?text=[A-Za-z0-9%._~*'()!-]+$/, 'текст закодирован целиком');
+    assert.equal(new URL(link).searchParams.get('text'), ru, 'после раскодирования — тот же текст');
+    assert.equal(new URL(whatsappUrl({ name: 'Айгерим', url, lang: 'ru' })).searchParams.get('text'), `${head} ${tail}`);
+  });
+
+  it('адрес в сообщение — только если письма клиенту включены и у владельца есть senderEmail', async (t) => {
+    const { inviteSenderEmail } = await load('ui/invite-panel.js');
+    const { setUser } = await load('session.js');
+    const sender = 'baspana.remont.astana@gmail.com';
+    const client = { name: 'Айгерим', phone: '', lang: 'ru', notify: true };
+    t.after(() => setUser(null));
+    setUser({ id: 1, name: 'Азина', role: 'admin', lang: 'ru', senderEmail: sender });
+    assert.equal(inviteSenderEmail(client), sender);
+    assert.equal(inviteSenderEmail({ ...client, notify: false }), '', 'письма выключены — писем не будет, не обещаем');
+    assert.equal(inviteSenderEmail({ ...client, notify: undefined }), '', 'неизвестно — не обещаем');
+    setUser({ id: 1, name: 'Азина', role: 'admin', lang: 'ru' });
+    assert.equal(inviteSenderEmail(client), '', 'без SMTP (и в демо) адреса нет');
+  });
+});
+
+describe('настройки клиента: с какого адреса приходят письма (SPEC §13 «Настройки»)', () => {
+  it('строка — только клиенту, когда адрес отправителя известен и письма ему идут', async (t) => {
+    const { senderHintText } = await load('views/settings.js');
+    const { setLang } = await load('i18n/index.js');
+    const sender = 'baspana.remont.astana@gmail.com';
+    const client = { id: 2, name: 'Айгерим', email: 'a@example.com', role: 'client', lang: 'ru', notify: true, notifyEmail: 'a@example.com', senderEmail: sender };
+    t.after(installFakeDom());
+    try {
+      setLang('ru', { persist: false });
+      assert.equal(
+        senderHintText(client),
+        `Письма приходят с адреса ${sender}. Если письмо попало в «Спам», откройте его и нажмите «Не спам», а адрес добавьте в контакты.`,
+      );
+      setLang('kk', { persist: false });
+      assert.match(senderHintText(client), /мекенжайынан келеді.*«Спам емес»/);
+    } finally {
+      setLang('ru', { persist: false });
+    }
+    const cases = [
+      [{ ...client, role: 'admin' }, 'владельцу — нет'],
+      [{ ...client, senderEmail: undefined }, 'адрес неизвестен (нет SMTP, демо) — нет'],
+      [{ ...client, notify: false }, 'письма выключены — нет'],
+      [{ ...client, email: null, notifyEmail: null }, 'почты клиента нет — нет'],
+      [null, 'не вошёл'],
+    ];
+    for (const [user, what] of cases) assert.equal(senderHintText(user), '', what);
   });
 });
 

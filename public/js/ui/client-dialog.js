@@ -219,6 +219,7 @@ export function openClientDialog({ client = null, returnFocus, onChanged }) {
           name: nameInput.value.trim() || current.name,
           phone: phoneInput.value.trim() || current.phone,
           lang: langSwitchField.value || current.lang,
+          notify: notifyBox.input.checked,
         });
         slot.replaceChildren(panel.root);
         hint.hidden = true;

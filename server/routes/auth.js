@@ -10,10 +10,14 @@ import { devLoginAllowed } from '../auth/dev.js';
 /**
  * User текущего пользователя. У клиента дополнительно notifyEmail — куда реально уходят письма
  * (users.email или почта последнего входа, как у воркера §8.2), для строки в «Настройках».
+ * senderEmail — адрес, с которого приходят письма (только при отправке через SMTP, иначе поля нет):
+ * клиенту — для подсказки в «Настройках», владельцу — для текста приглашения в WhatsApp.
  */
-function meJson(db, row) {
+async function meJson(app, db, row) {
   const user = userJson(row);
   if (user.role === 'client') user.notifyEmail = notifyAddress(db, row);
+  const senderEmail = await app.senderEmail();
+  if (senderEmail) user.senderEmail = senderEmail;
   return user;
 }
 
@@ -27,12 +31,12 @@ export function registerAuthRoutes(route) {
     { public: true },
   );
 
-  route('GET', /^\/api\/auth\/me$/, ({ db, user, json }) => {
-    json(200, { user: meJson(db, user) });
+  route('GET', /^\/api\/auth\/me$/, async ({ app, db, user, json }) => {
+    json(200, { user: await meJson(app, db, user) });
   });
 
   // Профиль: язык (оба), письма о записях (только клиент; у admin поле игнорируется).
-  route('PATCH', /^\/api\/auth\/me$/, ({ app, db, user, body, json }) => {
+  route('PATCH', /^\/api\/auth\/me$/, async ({ app, db, user, body, json }) => {
     const sets = [];
     const values = [];
     if (v.has(body, 'lang')) { sets.push('lang = ?'); values.push(v.lang(body.lang)); }
@@ -42,7 +46,7 @@ export function registerAuthRoutes(route) {
       values.push(nowIso(app.clock));
       db.prepare(`UPDATE users SET ${sets.join(', ')} WHERE id = ?`).run(...values, Number(user.id));
     }
-    json(200, { user: meJson(db, getUserById(db, Number(user.id))) });
+    json(200, { user: await meJson(app, db, getUserById(db, Number(user.id))) });
   });
 
   route('POST', /^\/api\/auth\/logout$/, ({ db, app, req, noContent }) => {
@@ -67,14 +71,14 @@ export function registerAuthRoutes(route) {
   route(
     'POST',
     /^\/api\/auth\/dev-login$/,
-    ({ db, app, req, body, json }) => {
+    async ({ db, app, req, body, json }) => {
       if (!devLoginAllowed(app.devLogin, req)) throw notFoundError();
       const userId = body.userId;
       const user = Number.isSafeInteger(userId) && userId > 0 ? getUserById(db, userId) : null;
       if (!user) throw Object.assign(notFoundError(), { field: 'userId' });
       deleteRequestSession(db, req);
       const cookie = createSession(db, Number(user.id), app.secure, app.clock);
-      json(200, { user: meJson(db, user) }, { 'Set-Cookie': [cookie] });
+      json(200, { user: await meJson(app, db, user) }, { 'Set-Cookie': [cookie] });
     },
     { public: true },
   );
@@ -82,7 +86,7 @@ export function registerAuthRoutes(route) {
   route(
     'GET',
     /^\/api\/invites\/([^/]+)$/,
-    ({ app, db, req, res, params, json }) => {
+    async ({ app, db, req, res, params, json }) => {
       let token;
       try {
         token = decodeURIComponent(params[0]);
@@ -94,7 +98,11 @@ export function registerAuthRoutes(route) {
         sendError(req, res, 404, 'invite_invalid', { extra: { valid: false } });
         return;
       }
-      json(200, { valid: true, name: invite.user_name });
+      // Адрес отправителя писем (только при SMTP): приглашённый видит, с какого адреса придут уведомления.
+      // Только клиенту с включёнными письмами — владельцу и клиенту без писем их не обещаем (как воркер §8.2).
+      const getsLetters = invite.user_role === 'client' && Number(invite.user_notify) === 1;
+      const senderEmail = getsLetters ? await app.senderEmail() : null;
+      json(200, { valid: true, name: invite.user_name, ...(senderEmail ? { senderEmail } : {}) });
     },
     { public: true, rawParams: true },
   );

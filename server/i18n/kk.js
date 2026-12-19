@@ -32,6 +32,8 @@ export default {
   'mail.unsubscribe.question': 'Мұндай хаттарды алғыңыз келмей ме?',
   'mail.unsubscribe.link': 'Хабарламаларды өшіру',
   'mail.automatic': 'Бұл хат автоматты түрде жіберілді, оған жауап берудің қажеті жоқ.',
+  // {email} — адрес отправителя (From) этого письма
+  'mail.addContact': 'Хаттар «Спам» қалтасына түспеуі үшін {email} мекенжайын контактілерге қосыңыз.',
 
   // Страница отписки (§8.2)
   'notify.pageTitle': 'Хабарламалар — Baspana Remont Astana',

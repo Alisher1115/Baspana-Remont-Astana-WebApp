@@ -81,7 +81,7 @@ function toLine(name, email) {
  * opts: {
  *   db, clock, logger, publicUrl,
  *   delayMinutes, maxDelayMinutes,
- *   getMailer: () => Promise<{ send }>,
+ *   getMailer: () => Promise<{ send, senderEmail? }>,
  *   loadDigest: () => Promise<{ renderDigestEmail }>,
  *   isClosed: () => boolean,
  * }
@@ -195,8 +195,16 @@ export function createNotifier(opts) {
     const lang = user.lang === 'kk' ? 'kk' : 'ru';
     try {
       const { renderDigestEmail } = await loadDigest();
-      const mail = renderDigestEmail({ lang, clientName: user.name, objects, publicUrl, unsubscribeUrl: offUrl });
       const mailer = await getMailer();
+      // Подсказка «добавьте в контакты» внизу письма — с тем же адресом, что в From.
+      const mail = renderDigestEmail({
+        lang,
+        clientName: user.name,
+        objects,
+        publicUrl,
+        unsubscribeUrl: offUrl,
+        senderEmail: mailer.senderEmail,
+      });
       if (!warned && Array.isArray(mailer.warnings)) {
         warned = true;
         for (const w of mailer.warnings) logger.warn(`[уведомления] ${w}`);

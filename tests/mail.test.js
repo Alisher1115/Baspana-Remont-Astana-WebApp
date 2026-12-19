@@ -7,9 +7,10 @@ import assert from 'node:assert/strict';
 import { buildMessage, encodeWords, formatDate, MailError } from '../server/mail/message.js';
 import { smtpSend, SmtpError, tlsOptionsFor, tlsRequired, normalizeSmtpPassword, dotStuff } from '../server/mail/smtp.js';
 import { createMailer } from '../server/mail/mailer.js';
+import { renderDigestEmail } from '../server/mail/digest.js';
 import { smtpFromEnv } from '../server/env.js';
 import { classifyMailError, RETRY_DELAYS_MS, CONFIG_PAUSE_MS, MAX_ATTEMPTS, STUCK_CLIENT_PAUSES } from '../server/notify/worker.js';
-import { start, devLogin, createObject, addEntry, fakeClock } from './helpers.js';
+import { start, devLogin, seedUsers, createObject, addEntry, fakeClock } from './helpers.js';
 import { startFakeSmtp, selfSignedCert, closedPort, decodeWords, parseMail, mimeParts } from './fake-smtp.js';
 
 const KK = 'Әсем Қайратқызы: ә ғ қ ң ө ұ ү һ і Ә Ғ Қ Ң Ө Ұ Ү Һ І';
@@ -441,6 +442,7 @@ describe('createMailer и smtpFromEnv', () => {
     });
     assert.equal(mailer.mode, 'smtp');
     assert.equal(mailer.from, `Baspana Remont Astana <${FROM}>`);
+    assert.equal(mailer.senderEmail, FROM, 'адрес From без имени — для подсказки «добавьте в контакты»');
     assert.deepEqual(mailer.warnings, []);
     const info = await mailer.send({ to: '"Айгерим" <aigerim@example.kz>', subject: 'Тема', text: 'Текст', html: '<p>Текст</p>' });
     assert.match(info.response, /^250 /);
@@ -768,6 +770,9 @@ describe('воркер: ошибки отправки (§8.2)', () => {
     assert.ok(parts['text/plain'].text.includes('Әсем Қайратқызы'));
     assert.ok(parts['text/plain'].text.includes('\r\n'));
     assert.ok(parts['text/html'].text.includes(unsub[1].replace(/&/g, '&amp;')), 'ссылка отписки и в HTML');
+    const contactHint = `Хаттар «Спам» қалтасына түспеуі үшін ${FROM} мекенжайын контактілерге қосыңыз.`;
+    assert.ok(parts['text/plain'].text.includes(contactHint), 'внизу — добавить адрес From в контакты (на языке клиента)');
+    assert.ok(parts['text/html'].text.includes(contactHint), 'и в HTML');
     assert.ok(!/display:none[^"]*color:#FFFFFF/i.test(parts['text/html'].text), 'нет белого текста на белом');
 
     // RFC 8058 §8: почтовая программа шлёт POST multipart/form-data без cookie — отписка сразу, без вопросов
@@ -781,5 +786,112 @@ describe('воркер: ошибки отправки (§8.2)', () => {
     await res.arrayBuffer();
     assert.equal(res.status, 200);
     assert.equal(e.ctx.db.prepare('SELECT notify FROM users WHERE id = ?').get(c.id).notify, 0);
+  });
+});
+
+// ---------------------------------------------------------------------------
+describe('адрес отправителя: подсказка «добавьте в контакты» (§6 User.senderEmail, §8.2, §13)', () => {
+  const SENDER = 'baspana.remont.astana@gmail.com';
+  const SECRET = 'abcd efgh ijkl mnop';
+
+  /** Приложение с владельцем и двумя клиентами; invite(id) — новое приглашение (по умолчанию первого клиента) и его GET. */
+  async function setup(t, options) {
+    const ctx = await start({ devLogin: true, publicUrl: PUBLIC_URL, ...options });
+    t.after(ctx.close);
+    const u = await seedUsers(ctx);
+    return {
+      ctx,
+      u,
+      me: (cookie) => ctx.api('GET', '/api/auth/me', undefined, { cookie }),
+      invite: (userId = u.c1.id) => {
+        const { token } = ctx.app.createInvite(userId);
+        return ctx.api('GET', `/api/invites/${token}`, undefined, { headers: { 'X-Requested-With': null } });
+      },
+    };
+  }
+
+  it('SMTP: /api/auth/me (владелец и клиент), PATCH, dev-login и /api/invites/:token — только адрес, без имени, хоста и пароля', async (t) => {
+    const smtp = smtpFromEnv(
+      { SMTP_HOST: 'smtp.gmail.com', SMTP_USER: SENDER, SMTP_PASS: SECRET, MAIL_FROM: `Baspana Remont Astana <${SENDER}>` },
+      PUBLIC_URL,
+    );
+    const e = await setup(t, { smtp });
+    const responses = [
+      await e.me(e.u.adminCookie),
+      await e.me(e.u.c1Cookie),
+      await e.ctx.api('PATCH', '/api/auth/me', { lang: 'kk' }, { cookie: e.u.c1Cookie }),
+      await e.ctx.api('POST', '/api/auth/dev-login', { userId: e.u.c2.id }),
+    ];
+    for (const r of responses) {
+      assert.equal(r.status, 200, r.text);
+      assert.equal(r.body.user.senderEmail, SENDER);
+    }
+    const invite = await e.invite();
+    assert.equal(invite.status, 200);
+    assert.deepEqual(invite.body, { valid: true, name: 'Айгерим', senderEmail: SENDER });
+    const bad = await e.ctx.api('GET', `/api/invites/${'x'.repeat(43)}`);
+    assert.equal(bad.status, 404);
+    assert.equal('senderEmail' in bad.body, false, 'по недействительной ссылке адреса нет');
+
+    // Писем не будет — адрес не обещаем: владельцу (его приглашение печатает `npm run admin`)
+    // и клиенту с выключенными письмами (воркер пишет только role = 'client' с notify = 1)
+    assert.deepEqual((await e.invite(e.u.admin.id)).body, { valid: true, name: 'Азина' });
+    const off = await e.ctx.api('PATCH', `/api/clients/${e.u.c2.id}`, { notify: false }, { cookie: e.u.adminCookie });
+    assert.equal(off.status, 200, off.text);
+    assert.deepEqual((await e.invite(e.u.c2.id)).body, { valid: true, name: 'Бекзат' });
+    // в /api/auth/me адрес остаётся: «Настройки» сами прячут строку, пока письма выключены
+    assert.equal((await e.me(e.u.c2Cookie)).body.user.senderEmail, SENDER);
+    for (const r of [...responses, invite]) {
+      for (const secret of [SECRET, SECRET.replace(/ /g, ''), 'smtp.gmail.com', 'Baspana Remont Astana']) {
+        assert.ok(!r.text.includes(secret), `в ответе нет «${secret}»: ${r.text}`);
+      }
+    }
+
+    // MAIL_FROM не задан — письма уходят от SMTP_USER, его и показываем
+    const byUser = await setup(t, { smtp: smtpFromEnv({ SMTP_HOST: 'smtp.gmail.com', SMTP_USER: SENDER, SMTP_PASS: SECRET }, PUBLIC_URL) });
+    assert.equal((await byUser.me(byUser.u.c1Cookie)).body.user.senderEmail, SENDER);
+  });
+
+  it('без SMTP (письма в OUTBOX_DIR), с подменным mailer и при неверном MAIL_FROM — адреса нет, ответы прежние', async (t) => {
+    const variants = [
+      {},
+      { mailer: { async send() {} } },
+      { smtp: { host: 'smtp.gmail.com', user: SENDER, pass: SECRET, from: 'Baspana <not an address>' } },
+    ];
+    for (const options of variants) {
+      const e = await setup(t, options);
+      for (const cookie of [e.u.adminCookie, e.u.c1Cookie]) {
+        const me = await e.me(cookie);
+        assert.equal(me.status, 200, me.text);
+        assert.equal('senderEmail' in me.body.user, false, `нет senderEmail: ${me.text}`);
+      }
+      assert.deepEqual((await e.invite()).body, { valid: true, name: 'Айгерим' });
+    }
+  });
+
+  it('сводка: внизу «Чтобы письма не попадали в «Спам», добавьте … в контакты.» (ru, kk), адрес экранирован в HTML', () => {
+    const base = {
+      clientName: 'Айгерим',
+      publicUrl: PUBLIC_URL,
+      unsubscribeUrl: `${PUBLIC_URL}/notify/off?t=abc`,
+      objects: [{ id: 1, title: 'Квартира', address: '', totals: { income: 0, expense: 0, balance: 0 }, changes: [] }],
+    };
+    const ruLine = `Чтобы письма не попадали в «Спам», добавьте ${SENDER} в контакты.`;
+    const kkLine = `Хаттар «Спам» қалтасына түспеуі үшін ${SENDER} мекенжайын контактілерге қосыңыз.`;
+    const ru = renderDigestEmail({ ...base, lang: 'ru', senderEmail: SENDER });
+    const kk = renderDigestEmail({ ...base, lang: 'kk', senderEmail: SENDER });
+    for (const [mail, line] of [[ru, ruLine], [kk, kkLine]]) {
+      assert.ok(mail.text.includes(`${line}\n`), `текст: ${mail.text}`);
+      assert.ok(mail.html.includes(line), 'HTML');
+      assert.ok(mail.text.indexOf(line) < mail.text.indexOf('/notify/off'), 'перед строкой отписки');
+    }
+
+    const none = renderDigestEmail({ ...base, lang: 'ru' });
+    assert.ok(!none.text.includes('Спам') && !none.html.includes('Спам'), 'адрес не передан — строки нет');
+    assert.equal(none.text, ru.text.replace(`${ruLine}\n`, ''), 'остальной текст не меняется');
+
+    const evil = renderDigestEmail({ ...base, lang: 'ru', senderEmail: '"x"<script>alert(1)</script>&@example.com' });
+    assert.ok(!evil.html.includes('<script>'), 'адрес не вставлен как HTML');
+    assert.ok(evil.html.includes('&quot;x&quot;&lt;script&gt;alert(1)&lt;/script&gt;&amp;@example.com'), 'адрес экранирован');
   });
 });

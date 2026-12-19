@@ -24,13 +24,16 @@ export function createInvite(db, publicUrl, userId, clock = systemClock) {
   return { token, url: inviteUrl(publicUrl, token), expiresAt };
 }
 
-/** Действующее (не использованное, не просроченное) приглашение по хэшу токена. */
+/**
+ * Действующее (не использованное, не просроченное) приглашение по хэшу токена.
+ * user_role и user_notify — получит ли приглашённый письма о записях (подсказка про адрес отправителя, §5.3).
+ */
 export function findActiveInviteByHash(db, tokenHash, clock = systemClock) {
   if (!tokenHash) return null;
   return (
     db
       .prepare(
-        `SELECT i.token_hash, i.user_id, i.expires_at, u.name AS user_name
+        `SELECT i.token_hash, i.user_id, i.expires_at, u.name AS user_name, u.role AS user_role, u.notify AS user_notify
          FROM invites i JOIN users u ON u.id = i.user_id
          WHERE i.token_hash = ? AND i.used_at IS NULL AND i.expires_at > ?`,
       )

@@ -10,7 +10,7 @@ import { setTitle, redrawOnLangChange } from './common.js';
 
 export function inviteView(ctx) {
   const token = ctx.params.token || '';
-  const state = { status: 'loading', valid: false, name: '', providers: [], error: null };
+  const state = { status: 'loading', valid: false, name: '', senderEmail: '', providers: [], error: null };
 
   async function load() {
     state.status = 'loading';
@@ -25,6 +25,8 @@ export function inviteView(ctx) {
       ]);
       state.valid = Boolean(invite && invite.valid);
       state.name = invite && typeof invite.name === 'string' ? invite.name : '';
+      // адрес, с которого придут письма (только если сервер отправляет их через SMTP)
+      state.senderEmail = invite && typeof invite.senderEmail === 'string' ? invite.senderEmail : '';
       state.providers = (providers && Array.isArray(providers.providers) ? providers.providers : []).filter((p) =>
         Object.prototype.hasOwnProperty.call(PROVIDERS, p.id),
       );
@@ -54,6 +56,9 @@ export function inviteView(ctx) {
       content = [
         h('h1', { class: 'auth__title', text: t('invite.hello', { name: state.name }) }),
         h('p', { class: 'auth__lead', text: t('invite.lead') }),
+        state.senderEmail
+          ? h('p', { class: 'auth__hint', text: t('invite.senderHint', { email: state.senderEmail }) })
+          : null,
         state.providers.length > 0
           ? providerButtons(state.providers, { next: '/', invite: token })
           : h('p', { class: 'notice', text: t('login.notConfigured') }),

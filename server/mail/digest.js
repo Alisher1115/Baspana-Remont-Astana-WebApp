@@ -191,10 +191,12 @@ function objectText(lang, obj, base) {
 }
 
 /**
- * renderDigestEmail({ lang, clientName, objects, publicUrl, unsubscribeUrl }) → { subject, text, html }
+ * renderDigestEmail({ lang, clientName, objects, publicUrl, unsubscribeUrl, senderEmail? }) → { subject, text, html }
  * objects: [{ id, title, address, totals: {income, expense, balance}, changes: [...] }] — см. контракт.
+ * senderEmail — адрес From письма: внизу строка «Чтобы письма не попадали в «Спам», добавьте … в контакты.»
+ * (новый ящик Gmail-получатели поначалу отправляют в «Спам»). Не задан — строки нет.
  */
-export function renderDigestEmail({ lang, clientName, objects, publicUrl, unsubscribeUrl } = {}) {
+export function renderDigestEmail({ lang, clientName, objects, publicUrl, unsubscribeUrl, senderEmail } = {}) {
   const L = normalizeLang(lang);
   const list = Array.isArray(objects) ? objects : [];
   const base = trimSlash(publicUrl);
@@ -207,6 +209,8 @@ export function renderDigestEmail({ lang, clientName, objects, publicUrl, unsubs
   const greeting = name ? t(L, 'mail.greeting', { name }) : t(L, 'mail.greetingNoName');
   const intro = t(L, list.length === 1 ? 'mail.intro.one' : 'mail.intro.many');
   const unsub = unsubscribeUrl ? String(unsubscribeUrl) : '';
+  const sender = oneLine(senderEmail);
+  const contactHint = sender ? t(L, 'mail.addContact', { email: sender }) : '';
 
   // --- текст ---
   const text = [
@@ -218,6 +222,7 @@ export function renderDigestEmail({ lang, clientName, objects, publicUrl, unsubs
     '',
     '--',
     t(L, 'mail.automatic'),
+    ...(contactHint ? [contactHint] : []),
     unsub ? `${t(L, 'mail.unsubscribe.question')} ${t(L, 'mail.unsubscribe.link')}: ${unsub}` : '',
     '',
   ]
@@ -252,6 +257,7 @@ export function renderDigestEmail({ lang, clientName, objects, publicUrl, unsubs
     ...list.map((o) => objectHtml(L, o, base)),
     `<tr><td style="padding:16px 0 0;border-top:1px solid ${C.line};font-size:13px;line-height:1.5;color:${C.ink2};">`,
     escapeHtml(t(L, 'mail.automatic')),
+    contactHint ? `<br>${escapeHtml(contactHint)}` : '',
     unsub
       ? `<br>${escapeHtml(t(L, 'mail.unsubscribe.question'))} <a href="${escapeHtml(safeUrl(unsub))}" target="_blank" style="color:${C.burgundy};text-decoration:underline;">${escapeHtml(t(L, 'mail.unsubscribe.link'))}</a>`
       : '',

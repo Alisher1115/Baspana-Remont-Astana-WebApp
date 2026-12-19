@@ -32,6 +32,8 @@ export default {
   'mail.unsubscribe.question': 'Не хотите получать такие письма?',
   'mail.unsubscribe.link': 'Отключить уведомления',
   'mail.automatic': 'Письмо отправлено автоматически, отвечать на него не нужно.',
+  // {email} — адрес отправителя (From) этого письма
+  'mail.addContact': 'Чтобы письма не попадали в «Спам», добавьте {email} в контакты.',
 
   // Страница отписки (§8.2)
   'notify.pageTitle': 'Уведомления — Baspana Remont Astana',

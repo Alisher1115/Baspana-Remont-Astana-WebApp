@@ -153,6 +153,19 @@ export function createApp(options = {}) {
         const { createMailer } = await loadMailerModule();
         return createMailer({ smtp: options.smtp, outboxDir, publicUrl });
       });
+  /**
+   * Адрес отправителя писем (из From, без имени и настроек SMTP) — для подсказки клиенту «добавьте в контакты»
+   * (§6 User.senderEmail, §13). Только когда письма уходят через SMTP: в режиме outbox настоящего
+   * отправителя нет → null. Неверный MAIL_FROM → null (об ошибке пишет воркер).
+   */
+  async function senderEmail() {
+    try {
+      const mailer = await getMailer();
+      return mailer && mailer.mode === 'smtp' && mailer.senderEmail ? String(mailer.senderEmail) : null;
+    } catch {
+      return null;
+    }
+  }
 
   let closed = false;
   const app = {
@@ -169,6 +182,7 @@ export function createApp(options = {}) {
     logoPath: LOGO_PDF_PATH,
     loadPdf,
     reportGuard,
+    senderEmail,
   };
 
   const notifier = createNotifier({

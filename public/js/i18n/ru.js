@@ -77,6 +77,9 @@ export default {
   'invite.hello': 'Здравствуйте, {name}!',
   'invite.lead':
     'Для входа нужен аккаунт Google (например, почта Gmail). Войдите через него — аккаунт привяжется к вашим заказам, а дальше вход будет в одно нажатие.',
+  // {email} — адрес, с которого приходят письма; эта же фраза — {senderHint} в invite.whatsapp
+  'invite.senderHint':
+    'Письма о новых записях будут приходить с адреса {email} — добавьте его в контакты, чтобы они не попадали в «Спам».',
   'invite.invalidTitle': 'Ссылка не работает',
   'invite.toLogin': 'Перейти ко входу',
   'invite.link': 'Ссылка-приглашение',
@@ -85,8 +88,9 @@ export default {
   'invite.copyFailed': 'Не удалось скопировать — выделите ссылку и скопируйте вручную.',
   'invite.whatsappSend': 'Отправить в WhatsApp',
   'invite.validity': 'Ссылка действует 14 дней и сработает один раз.',
+  // {senderHint} — фраза invite.senderHint, если адрес отправителя писем известен, иначе пусто
   'invite.whatsapp':
-    'Здравствуйте, {name}! Это Baspana Remont Astana. Для входа нужен аккаунт Google (например, почта Gmail). По ссылке — кабинет с расходами по вашему ремонту: {url}',
+    'Здравствуйте, {name}! Это Baspana Remont Astana. Для входа нужен аккаунт Google (например, почта Gmail). {senderHint} По ссылке — кабинет с расходами по вашему ремонту: {url}',
 
   'objects.title': 'Объекты',
   'objects.new': 'Новый объект',
@@ -264,6 +268,8 @@ export default {
   'settings.notify': 'Письма о новых записях',
   'settings.notifyLabel': 'Присылать письма на почту',
   'settings.notifyTo': 'Письма приходят на {email}',
+  'settings.notifyFrom':
+    'Письма приходят с адреса {email}. Если письмо попало в «Спам», откройте его и нажмите «Не спам», а адрес добавьте в контакты.',
   'settings.notifyOff': 'Письма не приходят.',
   'settings.notifyNoEmail': 'Почта не указана — попросите Baspana Remont Astana её добавить.',
   'settings.account': 'Аккаунт',

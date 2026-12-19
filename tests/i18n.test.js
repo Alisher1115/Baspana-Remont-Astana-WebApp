@@ -151,6 +151,20 @@ describe('словари интерфейса public/js/i18n (§10)', () => {
     assert.ok(String(ru.get('invite.whatsapp')).trimEnd().endsWith('{url}'), 'ru.js: ссылка — в конце сообщения WhatsApp');
     assert.ok(String(kk.get('invite.whatsapp')).trimEnd().endsWith('{url}'), 'kk.js: ссылка — в конце сообщения WhatsApp');
   });
+
+  it('письма не в «Спам»: адрес отправителя {email}, кнопка Gmail «Не спам» / «Спам емес», в WhatsApp — {senderHint}', async () => {
+    const { ru, kk } = await loadPair(dir);
+    for (const [lang, map] of [['ru', ru], ['kk', kk]]) {
+      for (const key of ['invite.senderHint', 'settings.notifyFrom']) {
+        assert.ok(String(map.get(key)).includes('{email}'), `${lang}.js: ${key} с {email}`);
+        assert.ok(String(map.get(key)).includes('«Спам»'), `${lang}.js: ${key} называет папку «Спам»`);
+      }
+      assert.ok(String(map.get('invite.whatsapp')).includes('{senderHint}'), `${lang}.js: invite.whatsapp с {senderHint}`);
+    }
+    assert.ok(ru.get('settings.notifyFrom').includes('«Не спам»'), 'ru.js: кнопка Gmail «Не спам»');
+    assert.ok(kk.get('settings.notifyFrom').includes('«Спам емес»'), 'kk.js: кнопка Gmail «Спам емес»');
+    for (const key of ['invite.senderHint', 'settings.notifyFrom']) assert.match(kk.get(key), /контактілерге/, `kk.js: ${key}`);
+  });
 });
 
 describe('серверные словари server/i18n (§10)', () => {
@@ -171,6 +185,10 @@ describe('серверные словари server/i18n (§10)', () => {
       'server ru.js',
     );
     assertTerms(kk, ['Төленді', 'Жұмсалды', 'Қалдық', 'Кірістер', 'Шығыстар', 'Хабарлама', 'Чек фотолары'], 'server kk.js');
+    for (const map of [ru, kk]) {
+      const s = String(map.get('mail.addContact'));
+      assert.ok(s.includes('{email}') && s.includes('«Спам»'), `mail.addContact: {email} и «Спам» — ${s}`);
+    }
     noInstagram(ru, 'server ru.js');
     noInstagram(kk, 'server kk.js');
     noApple(ru, 'server ru.js');
