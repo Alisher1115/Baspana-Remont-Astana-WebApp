@@ -828,17 +828,17 @@ describe('адрес отправителя: подсказка «добавьт
     }
     const invite = await e.invite();
     assert.equal(invite.status, 200);
-    assert.deepEqual(invite.body, { valid: true, name: 'Айгерим', senderEmail: SENDER });
+    assert.deepEqual(invite.body, { valid: true, name: 'Айгерим', linkLogin: true, senderEmail: SENDER });
     const bad = await e.ctx.api('GET', `/api/invites/${'x'.repeat(43)}`);
     assert.equal(bad.status, 404);
     assert.equal('senderEmail' in bad.body, false, 'по недействительной ссылке адреса нет');
 
     // Писем не будет — адрес не обещаем: владельцу (его приглашение печатает `npm run admin`)
     // и клиенту с выключенными письмами (воркер пишет только role = 'client' с notify = 1)
-    assert.deepEqual((await e.invite(e.u.admin.id)).body, { valid: true, name: 'Азина' });
+    assert.deepEqual((await e.invite(e.u.admin.id)).body, { valid: true, name: 'Азина', linkLogin: false });
     const off = await e.ctx.api('PATCH', `/api/clients/${e.u.c2.id}`, { notify: false }, { cookie: e.u.adminCookie });
     assert.equal(off.status, 200, off.text);
-    assert.deepEqual((await e.invite(e.u.c2.id)).body, { valid: true, name: 'Бекзат' });
+    assert.deepEqual((await e.invite(e.u.c2.id)).body, { valid: true, name: 'Бекзат', linkLogin: true });
     // в /api/auth/me адрес остаётся: «Настройки» сами прячут строку, пока письма выключены
     assert.equal((await e.me(e.u.c2Cookie)).body.user.senderEmail, SENDER);
     for (const r of [...responses, invite]) {
@@ -865,7 +865,7 @@ describe('адрес отправителя: подсказка «добавьт
         assert.equal(me.status, 200, me.text);
         assert.equal('senderEmail' in me.body.user, false, `нет senderEmail: ${me.text}`);
       }
-      assert.deepEqual((await e.invite()).body, { valid: true, name: 'Айгерим' });
+      assert.deepEqual((await e.invite()).body, { valid: true, name: 'Айгерим', linkLogin: true });
     }
   });
 

@@ -1,15 +1,17 @@
-// Одноразовые ссылки-приглашения (§5.3).
+// Одноразовые ссылки для входа (§5.3). В коде и БД исторически — «приглашения» (invites):
+// одна и та же ссылка PUBLIC_URL/invite/<token> и привязывает Google, и (у клиента) сама входит в кабинет.
 import { nowIso, isoIn, systemClock, tx } from '../db.js';
 import { randomToken, sha256hex } from './tokens.js';
 
-export const INVITE_TTL_MS = 14 * 24 * 60 * 60 * 1000;
+/** Срок ссылки для входа. Тексты интерфейса, писем и политики говорят «7 дней». */
+export const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 export function inviteUrl(publicUrl, token) {
   return `${publicUrl}/invite/${token}`;
 }
 
 /**
- * Создаёт приглашение (синхронно), удаляя прежние неиспользованные приглашения
+ * Создаёт ссылку (синхронно), удаляя прежние неиспользованные ссылки
  * этого пользователя. Возвращает { token, url, expiresAt }.
  */
 export function createInvite(db, publicUrl, userId, clock = systemClock) {
@@ -25,7 +27,7 @@ export function createInvite(db, publicUrl, userId, clock = systemClock) {
 }
 
 /**
- * Действующее (не использованное, не просроченное) приглашение по хэшу токена.
+ * Действующая (не использованная, не просроченная) ссылка по хэшу токена.
  * user_role и user_notify — получит ли приглашённый письма о записях (подсказка про адрес отправителя, §5.3).
  */
 export function findActiveInviteByHash(db, tokenHash, clock = systemClock) {
@@ -44,4 +46,17 @@ export function findActiveInviteByHash(db, tokenHash, clock = systemClock) {
 export function findActiveInvite(db, token, clock = systemClock) {
   if (typeof token !== 'string' || !token || token.length > 200) return null;
   return findActiveInviteByHash(db, sha256hex(token), clock);
+}
+
+/**
+ * Гасит действующую ссылку (used_at = сейчас) — только если её ещё никто не погасил.
+ * Условие «used_at IS NULL» в самом UPDATE: из двух одновременных входов по одной ссылке
+ * выигрывает ровно один (второй получает false). Вызывать внутри транзакции вместе с созданием сессии.
+ */
+export function markInviteUsed(db, tokenHash, clock = systemClock) {
+  const now = nowIso(clock);
+  const info = db
+    .prepare('UPDATE invites SET used_at = ? WHERE token_hash = ? AND used_at IS NULL AND expires_at > ?')
+    .run(now, tokenHash, now);
+  return Number(info.changes) === 1;
 }

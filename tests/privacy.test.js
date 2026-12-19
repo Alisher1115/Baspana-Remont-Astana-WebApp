@@ -60,7 +60,7 @@ describe('политика конфиденциальности /privacy (§5.7)
     assert.match(html, /<html lang="ru">/);
     assert.match(html, /<title>Политика конфиденциальности — Baspana Remont Astana<\/title>/);
     assert.match(html, /<h1[^>]*>Политика конфиденциальности<\/h1>/);
-    assert.ok(html.includes('Дата редакции: 18.12.2026'), 'дата редакции');
+    assert.ok(html.includes('Дата редакции: 19.12.2026'), 'дата редакции');
     assert.ok(html.includes('Оператор персональных данных — <strong>Baspana Remont Astana</strong>'), 'оператор по умолчанию');
     for (const fact of ['№ 94-V', 'статьи 12', 'Астан', 'Казахстан', 'Hoster.kz', 'согласия', 'статье 24', 'отозвать согласие', '14 дней', 'Отключить уведомления', 'Google']) {
       assert.ok(html.includes(fact), `в тексте есть «${fact}»`);
@@ -93,12 +93,12 @@ describe('политика конфиденциальности /privacy (§5.7)
     assert.equal(kk.headers.get('content-language'), 'kk');
     assert.match(kk.html, /<html lang="kk">/);
     assert.match(kk.html, /<h1[^>]*>Құпиялылық саясаты<\/h1>/);
-    assert.ok(kk.html.includes('Редакция күні: 18.12.2026'));
+    assert.ok(kk.html.includes('Редакция күні: 19.12.2026'));
     assert.match(kk.html, KAZAKH_LETTERS);
     for (const term of ['Hoster.kz', '94-V', 'Нысан', 'Шығыс', 'Хабарламаларды өшіру']) {
       assert.ok(kk.html.toLowerCase().includes(term.toLowerCase()), `kk: «${term}»`);
     }
-    for (const fact of ['Google компаниясы', 'WhatsApp', '16-бабы', '«Аяқталды»', 'аккаунтыңыз арқылы кіресіз', 'өздігінен жойылмайды']) {
+    for (const fact of ['Google компаниясы', 'WhatsApp', '16-бабы', '«Аяқталды»', 'аккаунтыңыз арқылы кіре аласыз', 'өздігінен жойылмайды']) {
       assert.ok(kk.html.includes(fact), `kk: «${fact}»`);
     }
     assert.ok(!kk.html.includes('Политика конфиденциальности'), 'kk: без русского заголовка');

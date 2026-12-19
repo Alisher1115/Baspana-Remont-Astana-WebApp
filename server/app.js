@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { isMemoryPath, openDb, systemClock } from './db.js';
 import {
   HttpError,
+  appendCookies,
   clientIp,
   discardBody,
   originMatchesHost,
@@ -23,7 +24,7 @@ import { createStatic } from './static.js';
 import { ensureDir } from './attachments.js';
 import { createUser as createUserInDb } from './auth/users.js';
 import { createInvite as createInviteInDb } from './auth/invites.js';
-import { getSessionUser } from './auth/sessions.js';
+import { authenticate } from './auth/sessions.js';
 import { createOAuth } from './auth/oauth.js';
 import { bootstrapAdmin } from './auth/admin.js';
 import { resolveProviderConfigs } from './auth/providers/index.js';
@@ -42,6 +43,14 @@ export const LOGO_PDF_PATH = path.join(SERVER_DIR, 'assets', 'logo-pdf.jpg');
 const CLEANUP_INTERVAL_MS = 10 * 60 * 1000;
 /** Сколько хранятся отработанные события уведомлений и файлы писем в OUTBOX_DIR (§5.7, §8.2). */
 const MAIL_RETENTION_MS = 14 * 24 * 60 * 60 * 1000;
+/**
+ * Путь для журнала: токен ссылки для входа (/invite/<token>, /api/invites/<token>…) не пишется никогда —
+ * это одноразовый ключ к кабинету клиента (§5.3).
+ */
+export function logPath(pathname) {
+  return String(pathname).replace(/^(\/(?:api\/)?invites?\/)[^/]+/, '$1…');
+}
+
 /** Имена файлов, которые пишет mail/mailer.js: «YYYYMMDD-HHMMSS-<12 hex>.eml» и недописанные «….eml.tmp». */
 const OUTBOX_FILE_RE = /^\d{8}-\d{6}-[0-9a-f]{12}\.eml(?:\.tmp)?$/;
 
@@ -245,8 +254,11 @@ export function createApp(options = {}) {
     const match = matchRoute(req.method, pathname);
     let user = null;
     if (!match || !match.route.public) {
-      user = getSessionUser(db, req, clock);
-      if (!user) throw new HttpError(401, 'unauthorized');
+      const session = authenticate(db, req, secure, clock);
+      if (!session) throw new HttpError(401, 'unauthorized');
+      user = session.user;
+      // Сессия клиента продлена (§5.4) — браузер получает cookie с новым Max-Age вместе с ответом.
+      if (session.cookie) appendCookies(res, [session.cookie]);
       if (!match) throw new HttpError(404, 'not_found');
       if (match.route.admin && user.role !== 'admin') throw new HttpError(403, 'forbidden');
     }
@@ -314,7 +326,7 @@ export function createApp(options = {}) {
         sendHttpError(req, res, err);
         return;
       }
-      logger.error(`Ошибка при обработке ${req.method} ${pathname}:`, err && err.stack ? err.stack : err);
+      logger.error(`Ошибка при обработке ${req.method} ${logPath(pathname)}:`, err && err.stack ? err.stack : err);
       if (isAuth) redirect(req, res, '/login?error=failed');
       else sendError(req, res, 500, 'internal');
     }
@@ -332,7 +344,7 @@ export function createApp(options = {}) {
     });
   });
 
-  // Периодическая чистка просроченных сессий, незавершённых входов, приглашений и счётчиков частоты,
+  // Периодическая чистка просроченных сессий, незавершённых входов, ссылок для входа и счётчиков частоты,
   // а также (§5.7, §8.2) отработанных событий уведомлений и файлов писем в OUTBOX_DIR старше 14 дней:
   // в них — содержимое записей, в том числе удалённых.
   function cleanup() {
@@ -386,7 +398,7 @@ export function createApp(options = {}) {
     outboxDir,
     /** Синхронно создаёт пользователя → User { id, name, email, role, lang, notify }. */
     createUser: (input) => createUserInDb(db, input, clock),
-    /** Синхронно создаёт приглашение → { token, url, expiresAt }. */
+    /** Синхронно создаёт ссылку для входа (приглашение) → { token, url, expiresAt }. */
     createInvite: (userId) => createInviteInDb(db, publicUrl, userId, clock),
     /** Один проход воркера уведомлений → { sent, skipped, failed }. */
     runNotifications,

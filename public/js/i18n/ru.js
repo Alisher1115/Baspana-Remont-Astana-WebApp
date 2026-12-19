@@ -13,6 +13,9 @@ export default {
   'header.settings': 'Настройки: {name}',
   'header.logout': 'Выйти',
   'header.logoutFailed': 'Не удалось выйти.',
+  // Выход клиента без Google: войти снова он сможет только по новой ссылке (SPEC §13)
+  'logout.confirmTitle': 'Выйти из кабинета?',
+  'logout.confirmText': 'После выхода, чтобы войти снова, понадобится новая ссылка от Baspana Remont Astana.',
 
   'nav.label': 'Разделы',
   'nav.objects': 'Объекты',
@@ -53,19 +56,19 @@ export default {
   'login.title': 'Вход в кабинет',
   'login.lead': 'Войдите через аккаунт Google, который вы сообщили Baspana Remont Astana.',
   'login.google': 'Войти через Google',
-  'login.noAccess': 'Нет доступа? Попросите прислать ссылку-приглашение.',
+  'login.noAccess': 'Нет аккаунта Google или доступа? Попросите Baspana Remont Astana прислать в WhatsApp ссылку для входа.',
   // {link} — ссылка на /privacy с текстом login.privacyLink
   'login.privacy': 'Входя, вы соглашаетесь с обработкой персональных данных по {link}.',
   'login.privacyLink': 'политике конфиденциальности',
   'login.notConfigured':
     'Вход пока не настроен. Владельцу: добавьте ключи Google на сервере — инструкция в README.',
   'login.error.no_access':
-    'Этот аккаунт не привязан к кабинету. Попросите Baspana Remont Astana добавить вашу почту или прислать ссылку-приглашение.',
+    'Этот аккаунт не привязан к кабинету. Попросите Baspana Remont Astana добавить вашу почту или прислать ссылку для входа.',
   'login.error.cancelled': 'Вход отменён.',
   'login.error.expired': 'Время на вход истекло. Попробуйте ещё раз.',
   'login.error.failed': 'Не удалось войти через {provider}. Попробуйте ещё раз.',
   'login.error.failedGeneric': 'Не удалось войти. Попробуйте ещё раз.',
-  'login.error.invite_invalid': 'Ссылка-приглашение недействительна или устарела. Попросите новую.',
+  'login.error.invite_invalid': 'Ссылка для входа недействительна или устарела. Попросите новую.',
   'login.error.too_many': 'Слишком много попыток. Подождите 15 минут.',
   'login.dev.title': 'Режим разработки',
   'login.dev.as': 'Войти как {name} ({role})',
@@ -73,24 +76,34 @@ export default {
   'role.admin': 'владелец',
   'role.client': 'клиент',
 
-  'invite.pageTitle': 'Приглашение',
+  'invite.pageTitle': 'Вход по ссылке',
   'invite.hello': 'Здравствуйте, {name}!',
+  // Ссылка владельца: он входит только через Google
   'invite.lead':
-    'Для входа нужен аккаунт Google (например, почта Gmail). Войдите через него — аккаунт привяжется к вашим заказам, а дальше вход будет в одно нажатие.',
+    'Для входа нужен аккаунт Google (например, почта Gmail). Войдите через него — он привяжется к кабинету владельца, а дальше вход будет в одно нажатие.',
+  // Ссылка клиента: вход без Google на этом устройстве (POST /api/invites/:token/login)
+  'invite.loginLink': 'Войти в кабинет',
+  'invite.linkHint':
+    'Вход сохранится на этом устройстве. Чтобы входить с любого устройства без новой ссылки — войдите через Google.',
   // {email} — адрес, с которого приходят письма; эта же фраза — {senderHint} в invite.whatsapp
   'invite.senderHint':
     'Письма о новых записях будут приходить с адреса {email} — добавьте его в контакты, чтобы они не попадали в «Спам».',
+  // На этом устройстве уже есть вход (ссылка действует): кто вошёл; signedInLink — для ссылки клиента
+  'invite.signedIn': 'Вы уже вошли в кабинет как {name}.',
+  'invite.signedInLink':
+    'Вы уже вошли в кабинет как {name}. Вход по этой ссылке израсходует её и заменит текущий вход на этом устройстве.',
+  'invite.openCabinet': 'Открыть кабинет',
   'invite.invalidTitle': 'Ссылка не работает',
   'invite.toLogin': 'Перейти ко входу',
-  'invite.link': 'Ссылка-приглашение',
+  'invite.link': 'Ссылка для входа',
   'invite.copy': 'Скопировать',
   'invite.copied': 'Ссылка скопирована',
   'invite.copyFailed': 'Не удалось скопировать — выделите ссылку и скопируйте вручную.',
   'invite.whatsappSend': 'Отправить в WhatsApp',
-  'invite.validity': 'Ссылка действует 14 дней и сработает один раз.',
-  // {senderHint} — фраза invite.senderHint, если адрес отправителя писем известен, иначе пусто
+  'invite.validity': 'Ссылка действует 7 дней и сработает один раз.',
+  // {senderHint} — фраза invite.senderHint, если адрес отправителя писем известен, иначе пусто; ссылка — в конце
   'invite.whatsapp':
-    'Здравствуйте, {name}! Это Baspana Remont Astana. Для входа нужен аккаунт Google (например, почта Gmail). {senderHint} По ссылке — кабинет с расходами по вашему ремонту: {url}',
+    'Здравствуйте, {name}! Это Baspana Remont Astana. Отправляем ссылку на кабинет с расходами по вашему ремонту. Откройте её и нажмите «Войти в кабинет» — пароль не нужен. Ссылка сработает один раз и действует 7 дней. {senderHint} Ссылка для входа: {url}',
 
   'objects.title': 'Объекты',
   'objects.new': 'Новый объект',
@@ -202,8 +215,10 @@ export default {
   'clients.col.mail': 'Письма',
   'clients.col.objects': 'Объекты',
   'clients.noPhone': 'Не указан',
-  'clients.neverLoggedIn': 'Ещё не входил',
-  'clients.inviteActive': 'Приглашение до {date}',
+  'clients.neverLoggedIn': 'Ещё не входил(а)',
+  'clients.lastLoginLink': 'Последний вход: {date}, по ссылке',
+  'clients.lastLoginGoogle': 'Последний вход: {date}, через Google',
+  'clients.inviteActive': 'Ссылка для входа до {date}',
   'clients.mailOff': 'Выключены',
   'clients.noMail': 'Нет почты',
   'clients.objectsCount': {
@@ -232,18 +247,23 @@ export default {
   'clientForm.notifyDemo': 'Отправлять письма о новых записях (в полной версии)',
   'clientForm.logins': 'Как входит',
   'clientForm.lastLogin': 'Последний вход {date}',
+  'clientForm.noGoogle': 'Google не привязан',
+  'clientForm.sessions': 'Активных входов: {count}',
+  'clientForm.logoutAll': 'Выйти на всех устройствах',
+  'clientForm.logoutAllQuestion':
+    'Выйти на всех устройствах клиента? Чтобы снова попасть в кабинет, ему придётся войти через Google или по новой ссылке.',
   'clientForm.unlink': 'Отвязать',
   'clientForm.unlinkLabel': 'Отвязать: {login}',
   'clientForm.unlinkQuestion':
-    'Отвязать этот вход? Клиент не сможет входить через {provider}, пока не войдёт по новой ссылке.',
+    'Отвязать этот вход? Клиент выйдет на всех устройствах. Войти снова он сможет по новой ссылке, а через {provider} — только если на странице ссылки нажмёт «Войти через {provider}».',
   'clientForm.unlinkQuestionEmail':
-    'Отвязать этот вход? Клиент не сможет входить через {provider}, пока не войдёт по новой ссылке. Почта {email} тоже будет убрана из карточки — иначе клиент снова вошёл бы по ней.',
+    'Отвязать этот вход? Клиент выйдет на всех устройствах. Войти снова он сможет по новой ссылке, а через {provider} — только если на странице ссылки нажмёт «Войти через {provider}». Почта {email} тоже будет убрана из карточки — иначе клиент снова вошёл бы по ней.',
   'clientForm.inviteTitle': 'Ссылка для входа',
   'clientForm.inviteActive': 'Действующая ссылка — до {date}. Новая ссылка заменит её.',
   'clientForm.newInviteHint': 'Если клиент потерял ссылку или она устарела, создайте новую.',
   'clientForm.newInvite': 'Новая ссылка для входа',
   'clientForm.inviteFailed': 'Не удалось создать ссылку. {reason}',
-  'clientForm.created': 'Клиент добавлен. Отправьте ссылку для входа — по ней клиент войдёт через Google.',
+  'clientForm.created': 'Клиент добавлен. Отправьте ссылку для входа — по ней клиент войдёт в кабинет без пароля.',
   'clientForm.delete': 'Удалить клиента',
   'clientForm.deleteQuestion': 'Клиент потеряет доступ. Его объекты и записи останутся.',
   'clientForm.deleteQuestionDemo': 'Удалить клиента? Его объекты и записи останутся.',
@@ -259,6 +279,7 @@ export default {
   'toast.clientSaved': 'Клиент сохранён',
   'toast.clientDeleted': 'Клиент удалён',
   'toast.loginUnlinked': 'Вход отвязан',
+  'toast.loggedOutAll': 'Клиент вышел на всех устройствах',
 
   'settings.title': 'Настройки',
   'settings.lang': 'Язык',
@@ -306,7 +327,7 @@ export default {
   'errors.photo_invalid': 'Файл не похож на фото в формате JPG или повреждён.',
   'errors.photo_too_large': 'Фото слишком большое: не больше 8 МБ.',
   'errors.photo_limit': 'К записи можно приложить не больше 10 фото.',
-  'errors.invite_invalid': 'Ссылка-приглашение недействительна или устарела. Попросите новую.',
+  'errors.invite_invalid': 'Ссылка для входа недействительна или устарела. Попросите новую.',
   'errors.pdf_font_missing': 'PDF сейчас недоступен: на сервере не найден шрифт.',
   'errors.internal': 'Что-то пошло не так. Попробуйте ещё раз.',
   'errors.network': 'Нет связи с сервером. Проверьте интернет и попробуйте ещё раз.',

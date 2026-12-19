@@ -44,7 +44,7 @@ try {
   console.log('');
   console.log('Войти можно через Google с этой почтой.');
   console.log('Если аккаунт Google на другой почте — откройте ссылку-приглашение');
-  console.log('(действует 14 дней, срабатывает один раз):');
+  console.log('(действует 7 дней, срабатывает один раз):');
   console.log(`  ${invite.url}`);
 } catch (err) {
   console.error(`Не удалось создать владельца: ${err.message}${err.field ? ` (поле ${err.field})` : ''}`);

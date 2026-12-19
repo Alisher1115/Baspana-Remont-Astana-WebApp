@@ -40,7 +40,7 @@ export const ERROR_TEXT = {
   photo_invalid: 'Не удалось прочитать фото. Нужен файл JPG.',
   photo_too_large: 'Фото больше 8 МБ',
   photo_limit: 'У записи уже 10 фото — больше добавить нельзя',
-  invite_invalid: 'Ссылка-приглашение недействительна или устарела',
+  invite_invalid: 'Ссылка для входа недействительна или устарела',
   internal: 'Внутренняя ошибка',
   demo_unavailable: 'В демо-версии недоступно',
   storage_denied: 'Не удалось сохранить: нет прав на изменение данных.',
@@ -388,6 +388,8 @@ export function createApi(store, { now = () => new Date(), storage = defaultStor
       objectsCount: objects.filter((o) => o.clientId === c.id).length,
       identities: [],
       invite: null,
+      lastLogin: null,
+      activeSessions: 0,
       createdAt: c.createdAt,
     };
   }
@@ -476,6 +478,9 @@ export function createApi(store, { now = () => new Date(), storage = defaultStor
     throw notFound();
   });
   route('GET', /^\/api\/invites\/([^/]+)$/, () =>
+    json(404, { valid: false, code: 'invite_invalid', error: ERROR_TEXT.invite_invalid }),
+  );
+  route('POST', /^\/api\/invites\/([^/]+)\/login$/, () =>
     json(404, { valid: false, code: 'invite_invalid', error: ERROR_TEXT.invite_invalid }),
   );
 
@@ -711,6 +716,11 @@ export function createApi(store, { now = () => new Date(), storage = defaultStor
   });
 
   route('POST', /^\/api\/clients\/(\d+)\/invite$/, async ({ params }) => {
+    await requireClient(num(params[0]));
+    throw demoUnavailable();
+  });
+
+  route('DELETE', /^\/api\/clients\/(\d+)\/sessions$/, async ({ params }) => {
     await requireClient(num(params[0]));
     throw demoUnavailable();
   });

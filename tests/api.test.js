@@ -42,6 +42,8 @@ const CLIENT_KEYS = [
   'objectsCount',
   'identities',
   'invite',
+  'lastLogin',
+  'activeSessions',
   'createdAt',
 ];
 
@@ -585,7 +587,7 @@ describe('изоляция клиентов', () => {
     assert.equal(me.body.user.name, 'Айгерим');
   });
 
-  it('/api/auth/me клиента — User с ролью client, lang, notify и notifyEmail', async () => {
+  it('/api/auth/me клиента — User с ролью client, lang, notify, notifyEmail и hasGoogle', async () => {
     const r = await ctx.api('GET', '/api/auth/me', undefined, { cookie: u.c1Cookie });
     assert.equal(r.status, 200);
     assert.deepEqual(r.body.user, {
@@ -596,6 +598,7 @@ describe('изоляция клиентов', () => {
       lang: 'ru',
       notify: true,
       notifyEmail: 'aigerim@example.com', // куда реально уходят письма (как Client.notifyEmail)
+      hasGoogle: false, // Google не привязан — выход с подтверждением (§13)
     });
   });
 });
@@ -648,8 +651,8 @@ describe('клиенты (admin)', () => {
     assert.ok(invite.url.startsWith(`${PUBLIC_URL}/invite/`), invite.url);
     assert.match(tokenOf(invite.url), /^[A-Za-z0-9_-]{43}$/, 'токен — 32 байта base64url');
     const exp = Date.parse(invite.expiresAt);
-    const days14 = 14 * 24 * 3600 * 1000;
-    assert.ok(exp >= t0 + days14 - 60_000 && exp <= Date.now() + days14 + 60_000, `срок 14 дней: ${invite.expiresAt}`);
+    const days7 = 7 * 24 * 3600 * 1000;
+    assert.ok(exp >= t0 + days7 - 60_000 && exp <= Date.now() + days7 + 60_000, `срок 7 дней: ${invite.expiresAt}`);
 
     // в БД только sha256 токена
     const row = ctx.db.prepare('SELECT user_id FROM invites WHERE token_hash = ?').get(sha256hex(tokenOf(invite.url)));
@@ -659,7 +662,7 @@ describe('клиенты (admin)', () => {
 
     const check = await ctx.api('GET', `/api/invites/${tokenOf(invite.url)}`);
     assert.equal(check.status, 200);
-    assert.deepEqual(check.body, { valid: true, name: 'Айгерим' });
+    assert.deepEqual(check.body, { valid: true, name: 'Айгерим', linkLogin: true });
   });
 
   it('минимальный клиент: только имя → email null, phone "", lang ru, notify true, notifyEmail null', async () => {
@@ -836,7 +839,7 @@ describe('клиенты (admin)', () => {
     assert.equal((await ctx.api('GET', `/api/invites/${oldToken}`)).status, 404);
     const ok = await ctx.api('GET', `/api/invites/${newToken}`);
     assert.equal(ok.status, 200);
-    assert.deepEqual(ok.body, { valid: true, name: 'Ерлан' });
+    assert.deepEqual(ok.body, { valid: true, name: 'Ерлан', linkLogin: true });
     assertError(await ctx.api('POST', '/api/clients/999999/invite', undefined, { cookie }), 404, 'not_found');
   });
 
@@ -945,11 +948,11 @@ describe('GET /api/invites/:token', () => {
     assert.ok(isIso(inv.expiresAt));
   });
 
-  it('действительное → 200 {valid:true, name}, без входа', async () => {
+  it('действительное → 200 {valid:true, name, linkLogin}, без входа', async () => {
     const inv = ctx.app.createInvite(client.id);
     const r = await ctx.api('GET', `/api/invites/${inv.token}`, undefined, { headers: { 'X-Requested-With': null } });
     assert.equal(r.status, 200);
-    assert.deepEqual(r.body, { valid: true, name: 'Гульнара' });
+    assert.deepEqual(r.body, { valid: true, name: 'Гульнара', linkLogin: true });
   });
 
   it('неизвестное → 404 {valid:false, code:"invite_invalid"}', async () => {
@@ -1020,6 +1023,7 @@ describe('неизвестные пути и нечисловые id', () => {
       ['PATCH', '/api/clients/abc', { name: 'x' }],
       ['DELETE', '/api/clients/abc'],
       ['POST', '/api/clients/abc/invite'],
+      ['DELETE', '/api/clients/abc/sessions'],
     ];
     for (const [method, p, body] of cases) {
       const r = await ctx.api(method, p, body, c);

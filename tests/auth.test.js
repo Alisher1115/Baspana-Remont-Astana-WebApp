@@ -164,6 +164,7 @@ describe('dev-вход (§5.6)', () => {
       lang: 'ru',
       notify: true,
       notifyEmail: 'aigerim@example.com',
+      hasGoogle: false,
     });
 
     const sid = findCookie(r.res, 'sid');
@@ -171,7 +172,7 @@ describe('dev-вход (§5.6)', () => {
     assert.equal(sid.attrs.httponly, true, 'HttpOnly');
     assert.equal(String(sid.attrs.samesite).toLowerCase(), 'lax', 'SameSite=Lax');
     assert.equal(sid.attrs.path, '/', 'Path=/');
-    assert.equal(sid.attrs['max-age'], '2592000', 'Max-Age=2592000');
+    assert.equal(sid.attrs['max-age'], '15552000', 'клиент: Max-Age=15552000 (180 дней)');
     assert.equal(sid.attrs.secure, undefined, 'без Secure при http PUBLIC_URL');
     assert.match(sid.value, /^[A-Za-z0-9_-]{43}$/, '32 байта base64url');
 
@@ -485,6 +486,7 @@ describe('сессии: 401 и выход', () => {
     ['PATCH', '/api/clients/1', { name: 'Клиент' }],
     ['DELETE', '/api/clients/1'],
     ['POST', '/api/clients/1/invite'],
+    ['DELETE', '/api/clients/1/sessions'],
     ['DELETE', '/api/clients/1/identities/1'],
   ];
 

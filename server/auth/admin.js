@@ -46,7 +46,7 @@ export function bootstrapAdmin(db, publicUrl, { email, name }, logger = console,
   const result = upsertAdmin(db, publicUrl, { email, name }, clock);
   logger.log(
     `Создан владелец кабинета: ${result.user.name} <${result.user.email}>.\n` +
-      `Ссылка для первого входа (действует 14 дней, одноразовая):\n  ${result.invite.url}`,
+      `Ссылка для первого входа (действует 7 дней, одноразовая):\n  ${result.invite.url}`,
   );
   return result;
 }

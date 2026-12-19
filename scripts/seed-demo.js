@@ -263,5 +263,5 @@ console.log('Объекты:');
 for (const line of summary.lines) console.log(line);
 console.log('');
 console.log('Запустите с DEV_LOGIN=1 и войдите на /login под любым демо-пользователем.');
-console.log('Ссылка-приглашение владельца (действует 14 дней, срабатывает один раз):');
+console.log('Ссылка-приглашение владельца (действует 7 дней, срабатывает один раз):');
 console.log(`  ${summary.invite.url}`);

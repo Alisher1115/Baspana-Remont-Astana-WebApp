@@ -1,9 +1,9 @@
 // Диалог клиента (admin, SPEC §13): имя, телефон, почта Google, язык, письма.
-// После создания — экран со ссылкой-приглашением. В правке — «Как входит» с «Отвязать»,
-// «Новая ссылка для входа», «Удалить клиента».
+// После создания — экран со ссылкой для входа. В правке — «Как входит» (последний вход, входы Google
+// с «Отвязать», активные входы и «Выйти на всех устройствах»), «Ссылка для входа», «Удалить клиента».
 // В демо входа, приглашений и писем нет: после создания окно закрывается, «Как входит» и ссылки
 // для входа не показываются, подсказки говорят, что письма и WhatsApp — в полной версии.
-import { h, uid } from '../dom.js';
+import { h, uid, append } from '../dom.js';
 import { post, patch, del, errorText } from '../api.js';
 import { t } from '../i18n/index.js';
 import { formatTimestamp } from '../format.js';
@@ -17,6 +17,14 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export function providerName(id) {
   return PROVIDERS[id] ? PROVIDERS[id].name : String(id);
+}
+
+/** «Последний вход: 18.12.2026, по ссылке» / «…, через Google» / «Ещё не входил(а)» (Client.lastLogin). */
+export function lastLoginText(client) {
+  const last = client && client.lastLogin;
+  if (!last || !last.at) return t('clients.neverLoggedIn');
+  const key = last.method === 'link' ? 'clients.lastLoginLink' : 'clients.lastLoginGoogle';
+  return t(key, { date: formatTimestamp(last.at) });
 }
 
 /**
@@ -130,16 +138,22 @@ export function openClientDialog({ client = null, returnFocus, onChanged }) {
   // ---------- «Как входит» ----------
   function loginsSection() {
     const titleId = uid('logins');
+    const lastLogin = h('p', { class: 'logins__meta' });
     const list = h('ul', { class: 'logins' });
+    const sessions = h('div', { class: 'logins__item' });
     const section = h(
       'section',
       { class: 'dialog__section', 'aria-labelledby': titleId },
       h('h3', { class: 'dialog__section-title', id: titleId, text: t('clientForm.logins') }),
+      lastLogin,
       list,
+      sessions,
     );
     const render = () => {
+      lastLogin.textContent = lastLoginText(current);
+      renderSessions();
       if (current.identities.length === 0) {
-        list.replaceChildren(h('li', { class: 'logins__empty', text: t('clients.neverLoggedIn') }));
+        list.replaceChildren(h('li', { class: 'logins__empty', text: t('clientForm.noGoogle') }));
         return;
       }
       list.replaceChildren(
@@ -177,6 +191,7 @@ export function openClientDialog({ client = null, returnFocus, onChanged }) {
                   `/api/clients/${encodeURIComponent(current.id)}/identities/${encodeURIComponent(identity.id)}`,
                 );
                 current.identities = current.identities.filter((i) => i.id !== identity.id);
+                current.activeSessions = 0; // сервер закрыл все сессии клиента вместе со входом
                 if (cardEmail) {
                   current.email = null;
                   // поле очищаем, только если в нём та же почта (не трогаем то, что Азина уже начала вводить)
@@ -193,6 +208,34 @@ export function openClientDialog({ client = null, returnFocus, onChanged }) {
         }),
       );
     };
+    // «Активных входов: N» и «Выйти на всех устройствах» (SPEC §13): сервер удаляет все сессии клиента.
+    function renderSessions() {
+      const count = Number(current.activeSessions) || 0;
+      // append(), а не replaceChildren(…, null): DOM превратил бы null в текст «null».
+      sessions.replaceChildren();
+      append(
+        sessions,
+        h('p', { class: 'logins__text' }, h('span', { class: 'logins__label', text: t('clientForm.sessions', { count }) })),
+        count > 0
+          ? confirmInline({
+              label: t('clientForm.logoutAll'),
+              triggerClass: 'btn btn--secondary btn--small',
+              question: t('clientForm.logoutAllQuestion'),
+              confirmLabel: t('clientForm.logoutAll'),
+              cancelLabel: t('common.cancel'),
+              onConfirm: async () => {
+                await del(`/api/clients/${encodeURIComponent(current.id)}/sessions`);
+                current.activeSessions = 0;
+                render();
+                toast(t('toast.loggedOutAll'));
+                changed();
+                const first = section.querySelector('button');
+                (first || nameInput).focus();
+              },
+            })
+          : null,
+      );
+    }
     render();
     return section;
   }
@@ -265,7 +308,7 @@ export function openClientDialog({ client = null, returnFocus, onChanged }) {
     );
   }
 
-  // ---------- после создания: ссылка-приглашение ----------
+  // ---------- после создания: ссылка для входа ----------
   function showInvite(created, invite) {
     inviteShown = true;
     dlg.setTitle(t('clientForm.inviteTitle'));
@@ -315,7 +358,7 @@ export function openClientDialog({ client = null, returnFocus, onChanged }) {
       if (isNew) {
         const res = await post('/api/clients', body);
         current = res.client;
-        // Без ссылки-приглашения (в демо её нет) показывать нечего — клиент сохранён, окно закрываем.
+        // Без ссылки для входа (в демо её нет) показывать нечего — клиент сохранён, окно закрываем.
         if (DEMO || !res.invite) {
           finished = true;
           changed(); // до close(): список перечитывается в обработчике закрытия окна

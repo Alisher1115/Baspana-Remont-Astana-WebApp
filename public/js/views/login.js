@@ -1,5 +1,5 @@
 // /login (SPEC §13 «Вход»): кнопки включённых провайдеров, строка о политике конфиденциальности,
-// ошибки ?error=, dev-вход.
+// подсказка для клиентов без Google (ссылка для входа в WhatsApp), ошибки ?error=, dev-вход.
 import { h, mount } from '../dom.js';
 import { get, post, isAbort, errorText } from '../api.js';
 import { t } from '../i18n/index.js';
@@ -110,10 +110,11 @@ export function loginView(ctx) {
       if (state.providers.length > 0) {
         content.push(providerButtons(state.providers, { next }));
         content.push(privacyConsent());
-        content.push(h('p', { class: 'auth__hint', text: t('login.noAccess') }));
       } else if (!state.devLogin) {
         content.push(h('p', { class: 'notice', text: t('login.notConfigured') }));
       }
+      // Клиент входит и по ссылке — даже когда Google не настроен.
+      content.push(h('p', { class: 'auth__hint', text: t('login.noAccess') }));
       if (state.devLogin) content.push(devBlock());
     }
     mount(ctx.root, authLayout(...content));

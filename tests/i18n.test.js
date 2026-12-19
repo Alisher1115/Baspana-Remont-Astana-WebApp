@@ -140,16 +140,53 @@ describe('словари интерфейса public/js/i18n (§10)', () => {
     noInstagram(kk, 'kk.js');
   });
 
-  it('вход только через Google: Apple не упоминается; приглашение и WhatsApp говорят, что нужен аккаунт Google', async () => {
+  it('Apple не упоминается; ссылка владельца — только Google; WhatsApp: «Войти в кабинет», без Google и пароля, 7 дней, ссылка в конце', async () => {
     const { ru, kk } = await loadPair(dir);
     noApple(ru, 'ru.js');
     noApple(kk, 'kk.js');
-    for (const key of ['invite.lead', 'invite.whatsapp']) {
-      assert.ok(String(ru.get(key)).includes('Для входа нужен аккаунт Google (например, почта Gmail).'), `ru.js: ${key}`);
-      assert.ok(String(kk.get(key)).includes('Кіру үшін Google аккаунты қажет (мысалы, Gmail поштасы).'), `kk.js: ${key}`);
+    // Владелец по своей ссылке входит только через Google (§5.3).
+    assert.ok(String(ru.get('invite.lead')).includes('Для входа нужен аккаунт Google (например, почта Gmail).'), 'ru.js: invite.lead');
+    assert.ok(String(kk.get('invite.lead')).includes('Кіру үшін Google аккаунты қажет (мысалы, Gmail поштасы).'), 'kk.js: invite.lead');
+    for (const [lang, map, facts] of [
+      ['ru', ru, ['пароль не нужен', 'один раз', '7 дней']],
+      ['kk', kk, ['құпиясөз қажет емес', 'бір рет', '7 күн']],
+    ]) {
+      const text = String(map.get('invite.whatsapp'));
+      assert.ok(!/Google|Gmail/.test(text), `${lang}.js: в сообщении WhatsApp больше нет «нужен аккаунт Google»`);
+      assert.ok(text.includes(`«${map.get('invite.loginLink')}»`), `${lang}.js: WhatsApp называет кнопку «${map.get('invite.loginLink')}»`);
+      for (const fact of facts) assert.ok(text.includes(fact), `${lang}.js: WhatsApp — «${fact}»`);
+      assert.ok(text.trimEnd().endsWith('{url}'), `${lang}.js: ссылка — в конце сообщения WhatsApp`);
+      assert.ok(text.indexOf('{senderHint}') < text.indexOf('{url}'), `${lang}.js: {senderHint} — перед ссылкой`);
+      assert.ok(String(map.get('invite.validity')).includes(lang === 'ru' ? '7 дней' : '7 күн'), `${lang}.js: invite.validity — 7`);
+      const stale = [...map].filter(([k, v]) => k.startsWith('invite.') && /\b14\b/.test(stringsOf(v).join(' ')));
+      assert.deepEqual(stale.map(([k]) => k), [], `${lang}.js: про ссылку больше не «14 дней»`);
     }
-    assert.ok(String(ru.get('invite.whatsapp')).trimEnd().endsWith('{url}'), 'ru.js: ссылка — в конце сообщения WhatsApp');
-    assert.ok(String(kk.get('invite.whatsapp')).trimEnd().endsWith('{url}'), 'kk.js: ссылка — в конце сообщения WhatsApp');
+    assert.equal(ru.get('invite.loginLink'), 'Войти в кабинет');
+    assert.equal(kk.get('invite.loginLink'), 'Кабинетке кіру', 'как «Вход в кабинет» в глоссарии §10');
+  });
+
+  it('вход по ссылке: тексты владельца, /login, «Отвязать» и «уже вошли» говорят то, что происходит на самом деле', async () => {
+    const { ru, kk } = await loadPair(dir);
+    // invite.lead видит только владелец (ссылка владельца): заказов у него нет
+    assert.ok(!/заказ/i.test(ru.get('invite.lead')) && ru.get('invite.lead').includes('кабинету владельца'), ru.get('invite.lead'));
+    assert.ok(!/тапсырыс/i.test(kk.get('invite.lead')) && kk.get('invite.lead').includes('иесі ретінде'), kk.get('invite.lead'));
+    // «прислать в WhatsApp ссылку для входа», а не «ссылку для входа в WhatsApp»
+    assert.ok(ru.get('login.noAccess').includes('прислать в WhatsApp ссылку для входа'), ru.get('login.noAccess'));
+    assert.ok(!ru.get('login.noAccess').includes('для входа в WhatsApp'), ru.get('login.noAccess'));
+    assert.ok(kk.get('login.noAccess').includes('кіру сілтемесін WhatsApp арқылы жіберуді'), kk.get('login.noAccess'));
+    // «Отвязать» удаляет все сессии клиента — и после входа по ссылке; новая ссылка сама Google не вернёт
+    for (const key of ['clientForm.unlinkQuestion', 'clientForm.unlinkQuestionEmail']) {
+      assert.ok(ru.get(key).includes('выйдет на всех устройствах'), `ru.js: ${key}`);
+      assert.ok(ru.get(key).includes(`«${ru.get('login.google').replace('Google', '{provider}')}»`), `ru.js: ${key} называет кнопку`);
+      assert.ok(!ru.get(key).includes('пока не войдёт по новой ссылке'), `ru.js: ${key}`);
+      assert.ok(kk.get(key).includes('барлық құрылғыдан шығады'), `kk.js: ${key}`);
+      assert.ok(kk.get(key).includes(`«${kk.get('login.google').replace('Google', '{provider}')}»`), `kk.js: ${key} называет кнопку`);
+    }
+    for (const [lang, map] of [['ru', ru], ['kk', kk]]) {
+      for (const key of ['invite.signedIn', 'invite.signedInLink']) assert.ok(map.get(key).includes('{name}'), `${lang}.js: ${key}`);
+      assert.ok(map.get('invite.signedInLink').startsWith(map.get('invite.signedIn')), `${lang}.js: signedInLink продолжает signedIn`);
+    }
+    assert.equal(ru.get('invite.openCabinet'), 'Открыть кабинет');
   });
 
   it('письма не в «Спам»: адрес отправителя {email}, кнопка Gmail «Не спам» / «Спам емес», в WhatsApp — {senderHint}', async () => {

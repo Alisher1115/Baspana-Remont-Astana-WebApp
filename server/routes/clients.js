@@ -1,4 +1,4 @@
-// Клиенты, их входы и ссылки-приглашения (§6). Только для владельца; admin здесь не виден (→ 404).
+// Клиенты, их входы, сессии и ссылки для входа (§6). Только для владельца; admin здесь не виден (→ 404).
 import { nowIso, tx } from '../db.js';
 import { notFoundError } from '../http.js';
 import * as v from '../validate.js';
@@ -36,12 +36,20 @@ function loadClients(db, clock, id = null) {
        WHERE u.role = 'client'${where} ORDER BY i.created_at, i.id`,
     )
     .all(...args);
+  const now = nowIso(clock);
   const invites = db
     .prepare(
       `SELECT i.user_id, MAX(i.expires_at) AS expires_at FROM invites i JOIN users u ON u.id = i.user_id
        WHERE u.role = 'client' AND i.used_at IS NULL AND i.expires_at > ?${where} GROUP BY i.user_id`,
     )
-    .all(nowIso(clock), ...args);
+    .all(now, ...args);
+  // Действующие сессии — на скольких устройствах клиент сейчас вошёл.
+  const sessions = db
+    .prepare(
+      `SELECT s.user_id, COUNT(*) AS n FROM sessions s JOIN users u ON u.id = s.user_id
+       WHERE u.role = 'client' AND s.expires_at > ?${where} GROUP BY s.user_id`,
+    )
+    .all(now, ...args);
 
   const identitiesByUser = new Map();
   for (const row of identities) {
@@ -50,6 +58,7 @@ function loadClients(db, clock, id = null) {
     identitiesByUser.get(key).push(identityJson(row));
   }
   const inviteByUser = new Map(invites.map((r) => [Number(r.user_id), r.expires_at]));
+  const sessionsByUser = new Map(sessions.map((r) => [Number(r.user_id), Number(r.n)]));
 
   return rows
     .map((row) => {
@@ -66,6 +75,8 @@ function loadClients(db, clock, id = null) {
         objectsCount: Number(row.objects_count) || 0,
         identities: identitiesByUser.get(uid) || [],
         invite: expiresAt ? { expiresAt } : null,
+        lastLogin: row.last_login_at ? { at: row.last_login_at, method: row.last_login_method === 'link' ? 'link' : 'google' } : null,
+        activeSessions: sessionsByUser.get(uid) || 0,
         createdAt: row.created_at,
       };
     })
@@ -161,6 +172,18 @@ export function registerClientRoutes(route) {
       const id = requireClient(db, params[0]);
       const invite = createInvite(db, app.publicUrl, id, app.clock);
       json(201, { invite: { url: invite.url, expiresAt: invite.expiresAt } });
+    },
+    { admin: true },
+  );
+
+  // «Выйти на всех устройствах»: удаляются все сессии клиента (только его). Личности и ссылки остаются.
+  route(
+    'DELETE',
+    /^\/api\/clients\/(\d+)\/sessions$/,
+    ({ db, params, noContent }) => {
+      const id = requireClient(db, params[0]);
+      deleteUserSessions(db, id);
+      noContent();
     },
     { admin: true },
   );

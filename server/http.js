@@ -46,7 +46,7 @@ export const ERROR_TEXT = {
   photo_invalid: 'Не удалось прочитать фото. Нужен файл JPG.',
   photo_too_large: 'Фото больше 8 МБ',
   photo_limit: 'У записи уже 10 фото — больше добавить нельзя',
-  invite_invalid: 'Ссылка-приглашение недействительна или устарела',
+  invite_invalid: 'Ссылка для входа недействительна или устарела',
   pdf_font_missing: 'Не найден шрифт для PDF. Укажите PDF_FONT_REGULAR на сервере.',
   internal: 'Внутренняя ошибка сервера',
 };

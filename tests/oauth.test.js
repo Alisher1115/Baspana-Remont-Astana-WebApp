@@ -166,7 +166,7 @@ describe('Google', () => {
     assert.equal(sid.attrs.httponly, true);
     assert.equal(String(sid.attrs.samesite).toLowerCase(), 'lax');
     assert.equal(sid.attrs.path, '/');
-    assert.equal(sid.attrs['max-age'], '2592000');
+    assert.equal(sid.attrs['max-age'], '15552000', 'клиент: 180 дней');
     const oflow = findCookie(res, 'oflow');
     assert.ok(oflow && isClearingCookie(oflow), 'cookie oflow очищена');
     assert.match(res.headers.get('cache-control') || '', /no-store/);
@@ -176,6 +176,9 @@ describe('Google', () => {
     assert.equal(idn.user_id, user.id);
     assert.equal(String(idn.email).toLowerCase(), 'aigerim@gmail.com');
     assert.ok(idn.last_login_at, 'last_login_at заполнен');
+    const u = ctx.db.prepare('SELECT last_login_at, last_login_method FROM users WHERE id = ?').get(user.id);
+    assert.equal(u.last_login_method, 'google', 'последний вход — через Google (§6 Client.lastLogin)');
+    assert.ok(Math.abs(Date.parse(u.last_login_at) - Date.parse(idn.last_login_at)) < 5000, u.last_login_at);
     assert.equal(flowsCount(ctx), 0, 'строка oauth_flows удалена');
 
     // запрос к token endpoint
@@ -482,6 +485,26 @@ describe('приглашения при входе', () => {
     assert.equal(ctx.db.prepare('SELECT COUNT(*) AS n FROM identities WHERE user_id = ?').get(b.id).n, 0);
     const check = await ctx.api('GET', `/api/invites/${invB.token}`);
     assert.equal(check.status, 200, 'приглашение B не израсходовано');
+  });
+
+  it('Google уже привязан: вход через Google со страницы своей ссылки гасит ссылку — «Войти в кабинет» по ней больше не входит', async (t) => {
+    const ctx = await env(t);
+    const a = ctx.app.createUser({ role: 'client', name: 'Айгерим', email: 'aigerim@gmail.com' });
+    const first = await googleLogin(ctx, { claims: { sub: 'g-A' } });
+    await assertLoggedIn(ctx, first.res, a.id);
+
+    // новый телефон: Азина прислала ссылку, клиент нажал на её странице «Войти через Google»
+    const inv = ctx.app.createInvite(a.id);
+    const viaLink = await googleLogin(ctx, { query: { invite: inv.token }, claims: { sub: 'g-A' } });
+    await assertLoggedIn(ctx, viaLink.res, a.id);
+    const row = ctx.db.prepare('SELECT used_at FROM invites WHERE token_hash = ?').get(sha256hex(inv.token));
+    assert.ok(row && row.used_at, 'ссылка погашена');
+    assert.equal((await ctx.api('GET', `/api/invites/${inv.token}`)).status, 404);
+    const sessionsBefore = sessionsCount(ctx);
+    const post = await ctx.api('POST', `/api/invites/${inv.token}/login`);
+    assertError(post, 404, 'invite_invalid');
+    assert.equal(findCookie(post.res, 'sid'), undefined, 'без cookie sid');
+    assert.equal(sessionsCount(ctx), sessionsBefore, 'сессия не создана');
   });
 
   it('клиент, добавленный Азиной с почтой Gmail, входит через Google без ссылки — по почте; в карточке Google с почтой', async (t) => {

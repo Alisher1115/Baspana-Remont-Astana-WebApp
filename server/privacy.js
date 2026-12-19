@@ -7,7 +7,7 @@ import { sendHtml, sendText } from './http.js';
 
 export const PRIVACY_PATH = '/privacy';
 /** Дата редакции политики. Меняется вместе с текстом политики. */
-export const PRIVACY_EFFECTIVE_DATE = '18.12.2026';
+export const PRIVACY_EFFECTIVE_DATE = '19.12.2026';
 export const DEFAULT_PRIVACY_OPERATOR = 'Baspana Remont Astana';
 
 const GOOGLE_PRIVACY_URL = 'https://policies.google.com/privacy';
@@ -89,6 +89,7 @@ export function renderPrivacyPage({ lang, operator, email, site } = {}) {
       list([
         'privacy.data.contacts',
         'privacy.data.google',
+        'privacy.data.login',
         'privacy.data.objects',
         'privacy.data.entries',
         'privacy.data.settings',
@@ -107,6 +108,7 @@ export function renderPrivacyPage({ lang, operator, email, site } = {}) {
     ),
     section('privacy.basis.title', p(text('privacy.basis.text'))),
     section('privacy.storage.title', p(text('privacy.storage.text'))),
+    section('privacy.link.title', p(text('privacy.link.text'))),
     section(
       'privacy.google.title',
       p(

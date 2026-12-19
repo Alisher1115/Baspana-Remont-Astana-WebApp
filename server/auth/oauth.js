@@ -2,7 +2,7 @@
 import { nowIso, isoIn, systemClock, tx } from '../db.js';
 import { parseCookies, redirect, serializeCookie } from '../http.js';
 import { PROVIDERS } from './providers/index.js';
-import { findActiveInviteByHash } from './invites.js';
+import { findActiveInviteByHash, markInviteUsed } from './invites.js';
 import { findUserByEmail, getUserById } from './users.js';
 import { createSession, deleteRequestSession } from './sessions.js';
 import { randomToken, safeEqual, sha256b64url, sha256hex } from './tokens.js';
@@ -106,18 +106,24 @@ export function createOAuth({ db, publicUrl, secure, configs, logger, clock = sy
         userId = Number(existing.user_id);
         db.prepare('UPDATE identities SET email = ?, last_login_at = ? WHERE id = ?')
           .run(identity.email, now, existing.id);
+        // Вошли через Google со страницы своей же ссылки для входа: ссылка своё отработала и гасится —
+        // иначе до 7 дней ею можно было бы войти в кабинет кнопкой «Войти в кабинет» (§5.3).
+        // Ссылку другого пользователя не трогаем: чужой аккаунт Google не может её «сжечь».
+        if (flow.invite_hash) {
+          const invite = findActiveInviteByHash(db, flow.invite_hash, clock);
+          if (invite && Number(invite.user_id) === userId) markInviteUsed(db, invite.token_hash, clock);
+        }
       } else {
         if (flow.invite_hash) {
           const invite = findActiveInviteByHash(db, flow.invite_hash, clock);
-          if (!invite) return { error: 'invite_invalid' };
+          if (!invite || !markInviteUsed(db, invite.token_hash, clock)) return { error: 'invite_invalid' };
           userId = Number(invite.user_id);
-          db.prepare('UPDATE invites SET used_at = ? WHERE token_hash = ?').run(now, invite.token_hash);
         } else if (identity.emailVerified && identity.email) {
           const user = findUserByEmail(db, identity.email);
           if (user) {
             userId = Number(user.id);
             // Клиент вошёл по почте — уже отправленная ссылка-приглашение больше не нужна.
-            // Иначе 14 дней она оставалась бы ключом, которым можно привязать ещё один аккаунт Google.
+            // Иначе до 7 дней она оставалась бы ключом, которым можно привязать ещё один аккаунт Google.
             db.prepare('DELETE FROM invites WHERE user_id = ? AND used_at IS NULL').run(userId);
           }
         }
@@ -135,7 +141,7 @@ export function createOAuth({ db, publicUrl, secure, configs, logger, clock = sy
         }
       }
       deleteRequestSession(db, req);
-      return { cookie: createSession(db, userId, secure, clock) };
+      return { cookie: createSession(db, userId, secure, clock, { method: 'google' }) };
     });
   }
 

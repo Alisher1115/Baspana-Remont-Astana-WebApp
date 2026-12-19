@@ -4,8 +4,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 // Каждая миграция — один шаг user_version: MIGRATIONS[0] переводит базу с 0 на 1 и т. д.
-// Рабочей базы ещё нет нигде, поэтому начальная схема v2 записана прямо в миграцию 1.
-const MIGRATIONS = [
+// Рабочая база уже есть: прежние шаги не меняются, новые изменения — только новым шагом в конце,
+// без потери строк (ALTER TABLE … ADD COLUMN, перенос данных) и без выхода пользователей из кабинета.
+export const MIGRATIONS = Object.freeze([
   `
   CREATE TABLE users (
     id                INTEGER PRIMARY KEY,
@@ -129,7 +130,18 @@ const MIGRATIONS = [
     value TEXT NOT NULL
   );
   `,
-];
+  // 2: вход по ссылке (§5.3). Когда и как пользователь вошёл последний раз — для карточки клиента (§13).
+  // Сессии и ссылки не трогаются: уже выданные cookie и отправленные ссылки продолжают работать.
+  // Для тех, кто уже входил через Google, время берётся из identities.last_login_at.
+  `
+  ALTER TABLE users ADD COLUMN last_login_at TEXT;
+  ALTER TABLE users ADD COLUMN last_login_method TEXT CHECK (last_login_method IN ('link','google'));
+  UPDATE users
+     SET last_login_at = (SELECT MAX(i.last_login_at) FROM identities i WHERE i.user_id = users.id),
+         last_login_method = 'google'
+   WHERE EXISTS (SELECT 1 FROM identities i WHERE i.user_id = users.id AND i.last_login_at IS NOT NULL);
+  `,
+]);
 
 export const SCHEMA_VERSION = MIGRATIONS.length;
 

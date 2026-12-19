@@ -32,8 +32,10 @@ describe('WhatsApp: номер и текст для wa.me', () => {
     const { whatsappText, whatsappUrl } = await load('ui/invite-panel.js');
     const url = 'https://cabinet.example.kz/invite/abc_DEF-123';
     const sender = 'baspana.remont.astana@gmail.com';
-    const head = 'Здравствуйте, Айгерим! Это Baspana Remont Astana. Для входа нужен аккаунт Google (например, почта Gmail).';
-    const tail = `По ссылке — кабинет с расходами по вашему ремонту: ${url}`;
+    const head =
+      'Здравствуйте, Айгерим! Это Baspana Remont Astana. Отправляем ссылку на кабинет с расходами по вашему ремонту. ' +
+      'Откройте её и нажмите «Войти в кабинет» — пароль не нужен. Ссылка сработает один раз и действует 7 дней.';
+    const tail = `Ссылка для входа: ${url}`;
     assert.equal(whatsappText({ name: 'Айгерим', url, lang: 'ru' }), `${head} ${tail}`);
     const ru = whatsappText({ name: 'Айгерим', url, lang: 'ru', senderEmail: sender });
     assert.equal(
@@ -96,6 +98,81 @@ describe('настройки клиента: с какого адреса при
       [null, 'не вошёл'],
     ];
     for (const [user, what] of cases) assert.equal(senderHintText(user), '', what);
+  });
+});
+
+describe('вход по ссылке: выход клиента и последний вход в карточке (SPEC §13)', () => {
+  it('подтверждение выхода — только клиенту без Google (войти снова он сможет только по новой ссылке)', async () => {
+    const { needsLogoutConfirm } = await load('ui/header.js');
+    const client = { id: 2, name: 'Айгерим', role: 'client', lang: 'ru' };
+    assert.equal(needsLogoutConfirm({ ...client, hasGoogle: false }), true);
+    assert.equal(needsLogoutConfirm({ ...client, hasGoogle: true }), false, 'с Google войдёт сам');
+    assert.equal(needsLogoutConfirm(client), false, 'поле неизвестно (демо) — без подтверждения');
+    assert.equal(needsLogoutConfirm({ id: 1, name: 'Азина', role: 'admin', lang: 'ru', hasGoogle: false }), false, 'владельцу — нет');
+    assert.equal(needsLogoutConfirm(null), false);
+  });
+
+  it('«Выйти» в шапке и в «Настройках» идёт через requestLogout: клиенту без Google — подтверждение, остальным — сразу', async () => {
+    const { requestLogout } = await load('ui/header.js');
+    const client = { id: 2, name: 'Айгерим', role: 'client', lang: 'ru' };
+    const trigger = {};
+    const run = (user) => {
+      const calls = [];
+      const doLogout = () => calls.push('logout');
+      requestLogout(user, trigger, doLogout, (btn, next) => {
+        calls.push('confirm');
+        assert.equal(btn, trigger, 'фокус вернётся на нажатую кнопку');
+        assert.equal(next, doLogout, '«Выйти» в окне выполняет тот же выход');
+      });
+      return calls;
+    };
+    assert.deepEqual(run({ ...client, hasGoogle: false }), ['confirm'], 'без Google — сначала подтверждение, выхода ещё нет');
+    assert.deepEqual(run({ ...client, hasGoogle: true }), ['logout']);
+    assert.deepEqual(run({ id: 1, name: 'Азина', role: 'admin', lang: 'ru' }), ['logout']);
+
+    // обе кнопки «Выйти» — через requestLogout, ни одна не шлёт выход в обход подтверждения
+    for (const rel of ['ui/header.js', 'views/settings.js']) {
+      const source = fs.readFileSync(path.join(PUBLIC_DIR, 'js', rel), 'utf8');
+      const clicks = [...source.matchAll(/(\w+)\.addEventListener\('click', \(\) => ([^\n]*)\);/g)].filter(([, btn]) =>
+        /logout/i.test(btn),
+      );
+      assert.ok(clicks.length >= 1, `${rel}: обработчик «Выйти» найден`);
+      for (const [line, , body] of clicks) assert.match(body, /^requestLogout\(/, `${rel}: ${line}`);
+    }
+  });
+
+  it('ссылка не работает, а на устройстве уже есть вход (та же ссылка из WhatsApp ещё раз) → сразу в кабинет', async () => {
+    const { openCabinetInstead } = await load('views/invite.js');
+    const client = { id: 2, name: 'Айгерим', role: 'client', lang: 'ru' };
+    assert.equal(openCabinetInstead(false, client), true, 'не «Попросите новую», а кабинет');
+    assert.equal(openCabinetInstead(false, { id: 1, name: 'Азина', role: 'admin', lang: 'ru' }), true);
+    assert.equal(openCabinetInstead(false, null), false, 'не вошёл — экран «Ссылка не работает»');
+    assert.equal(openCabinetInstead(true, client), false, 'ссылка действует — страница ссылки с «Вы уже вошли как …»');
+    assert.equal(openCabinetInstead(true, null), false);
+
+    // токен не остаётся в истории: в кабинет — только с заменой записи
+    const source = fs.readFileSync(path.join(PUBLIC_DIR, 'js', 'views', 'invite.js'), 'utf8');
+    const navigations = [...source.matchAll(/navigate\(([^)]*)\)/g)].map((m) => m[1]);
+    assert.ok(navigations.length > 0);
+    for (const args of navigations) assert.equal(args, "'/', { replace: true }", `navigate(${args})`);
+  });
+
+  it('«Последний вход: дата, по ссылке / через Google» или «Ещё не входил(а)»', async (t) => {
+    const { lastLoginText } = await load('ui/client-dialog.js');
+    const { setLang } = await load('i18n/index.js');
+    t.after(installFakeDom());
+    try {
+      setLang('ru', { persist: false });
+      assert.equal(lastLoginText({ lastLogin: null }), 'Ещё не входил(а)');
+      assert.equal(lastLoginText({}), 'Ещё не входил(а)');
+      assert.equal(lastLoginText({ lastLogin: { at: '2026-12-18T10:00:00.000Z', method: 'link' } }), 'Последний вход: 18.12.2026, по ссылке');
+      assert.equal(lastLoginText({ lastLogin: { at: '2026-12-18T10:00:00.000Z', method: 'google' } }), 'Последний вход: 18.12.2026, через Google');
+      setLang('kk', { persist: false });
+      assert.equal(lastLoginText({ lastLogin: { at: '2026-12-18T10:00:00.000Z', method: 'link' } }), 'Соңғы кіру: 18.12.2026, сілтеме арқылы');
+      assert.equal(lastLoginText({ lastLogin: null }), 'Әлі кірмеген');
+    } finally {
+      setLang('ru', { persist: false });
+    }
   });
 });
 

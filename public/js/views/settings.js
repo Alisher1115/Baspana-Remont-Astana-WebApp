@@ -1,5 +1,5 @@
 // /settings (SPEC §13 «Настройки»): язык; для клиента — письма о новых записях (и с какого адреса они приходят);
-// «Аккаунт» с «Выйти»; внизу — ссылка на политику конфиденциальности.
+// «Аккаунт» с «Выйти» (клиенту без Google — с подтверждением); внизу — ссылка на политику конфиденциальности.
 // В демо (только владелец, без входа и писем) — один язык: «Аккаунта», «Выйти» и ссылки на политику нет.
 import { h, mount, uid, preserveFocus } from '../dom.js';
 import { patch, post, errorText } from '../api.js';
@@ -7,6 +7,7 @@ import { DEMO } from '../config.js';
 import { t } from '../i18n/index.js';
 import { getUser, setUser } from '../session.js';
 import { navigate } from '../router.js';
+import { requestLogout } from '../ui/header.js';
 import { langSwitch } from '../ui/lang-switch.js';
 import { checkbox } from '../ui/form.js';
 import { privacyLink } from '../ui/privacy-link.js';
@@ -122,7 +123,8 @@ export function settingsView(ctx) {
     let accountSection = null;
     if (!DEMO) {
       const logoutBtn = h('button', { class: 'btn btn--secondary', type: 'button', text: t('header.logout') });
-      logoutBtn.addEventListener('click', () => logout(logoutBtn));
+      // клиенту без Google — сначала подтверждение, как в шапке (SPEC §13)
+      logoutBtn.addEventListener('click', () => requestLogout(getUser(), logoutBtn, () => logout(logoutBtn)));
       accountSection = section(
         'settings.account',
         h(

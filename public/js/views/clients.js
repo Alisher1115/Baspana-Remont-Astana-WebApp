@@ -6,7 +6,7 @@ import { DEMO } from '../config.js';
 import { t } from '../i18n/index.js';
 import { formatTimestamp } from '../format.js';
 import { loading, loadError, emptyWithLogo } from '../ui/states.js';
-import { openClientDialog, providerName } from '../ui/client-dialog.js';
+import { openClientDialog, providerName, lastLoginText } from '../ui/client-dialog.js';
 import { setTitle, redrawOnLangChange, focusTarget } from './common.js';
 
 export function clientsView(ctx) {
@@ -49,7 +49,8 @@ export function clientsView(ctx) {
       const provider = providerName(identity.provider);
       return h('span', { class: 'list-table__line', text: identity.label ? `${provider}: ${identity.label}` : provider });
     });
-    if (lines.length === 0) lines.push(h('span', { class: 'list-table__line muted', text: t('clients.neverLoggedIn') }));
+    // Когда и как входил последний раз: по ссылке или через Google (или «Ещё не входил(а)»).
+    lines.push(h('span', { class: 'list-table__line muted', text: lastLoginText(client) }));
     if (client.invite && client.invite.expiresAt) {
       lines.push(
         h('span', {
